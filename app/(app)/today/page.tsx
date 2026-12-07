@@ -5,7 +5,7 @@ import { getCurrentUser, isDemoActive } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getClinicSnapshot } from "@/lib/snapshot";
 import { hasOverdueItems, isAtRisk } from "@/lib/followUp";
-import { trimester } from "@/lib/pregnancy";
+import { addDays, trimester } from "@/lib/pregnancy";
 import { ClinicAnalyticsSummary } from "@/components/ClinicAnalyticsSummary";
 import { HeroCard } from "@/components/today/HeroCard";
 import { QuickActions } from "@/components/today/QuickActions";
@@ -50,16 +50,20 @@ export default async function TodayPage() {
     deliveriesThisMonth = getDemoDeliveriesThisMonthCount();
   } else {
     const supabase = await createClient();
-    const startOfMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-01`;
+    const since = `${toISODate(addDays(today, -30))}T00:00:00+05:30`;
+    const startOfMonth =`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-01`;
     const [{ count: delivCount }, { count: attemptedCount }, { count: reachedCount }] = await Promise.all([
       supabase
         .from("patients")
         .select("*", { count: "exact", head: true })
         .gte("delivery_date", startOfMonth),
-      supabase.from("contact_log").select("*", { count: "exact", head: true }),
+      // Last 30 days (IST), real calls only: automated reminders are not contact attempts.
+      supabase.from("contact_log").select("*", { count: "exact", head: true })
+        .gte("created_at", since).neq("outcome", "automated_reminder"),
       supabase
         .from("contact_log")
         .select("*", { count: "exact", head: true })
+        .gte("created_at", since)
         .in("outcome", ["reached", "will_visit"]),
     ]);
     deliveriesThisMonth = delivCount ?? 0;
