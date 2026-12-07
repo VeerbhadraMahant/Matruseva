@@ -132,8 +132,9 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 1440, height: 900 
     const filters = main.getByRole("group", { name: "Filter worklist" });
     expect(await filters.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     const due = filters.getByRole("button", { name: /^Due today/ });
-    await due.scrollIntoViewIfNeeded();
+    await due.evaluate((element) => element.scrollIntoView({ block: "center" }));
     await expect(due).toBeInViewport({ ratio: 1 });
+    await due.click({ trial: true });
   });
 }
 

@@ -108,6 +108,11 @@ test("visit entry rejects blank and extreme readings and saves a valid visit", a
   await systolic.fill("1400");
   await main.getByRole("button", { name: "Save visit", exact: true }).click();
   await expect(main.getByRole("alert")).toContainText(/BP sys/i);
+  await systolic.fill("168");
+  await main.locator("#bpDia").fill("102");
+  await expect(main.getByText("Critical blood pressure reading (168/102 mmHg)")).toBeVisible();
+  await expect(main.getByText("Verify the reading and follow the clinic’s urgent assessment protocol.")).toBeVisible();
+  await expect(main.getByText(/nifedipine|magnesium sulfate/i)).toHaveCount(0);
   await systolic.fill("118");
   await main.locator("#bpDia").fill("76");
   const note = `Audit visit ${Date.now()}`;
@@ -185,8 +190,15 @@ test("registration shows LMP before an English questionnaire with consecutive nu
   expect((await lmp.boundingBox())!.y).toBeLessThan((await questionnaire.boundingBox())!.y);
   expect(await questionnaire.innerText()).not.toMatch(/[\u0900-\u097f]/);
   const visibleNumbers = async () => [...(await questionnaire.innerText()).matchAll(/^(\d+)\. /gm)].map((match) => Number(match[1]));
+  const deliveryMode = questionnaire.locator('input[name="q_previousDeliveryMode"]');
+  await expect(deliveryMode).toHaveValue("unknown");
+  expect(await visibleNumbers()).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  await questionnaire.getByRole("button", { name: /First Pregnancy/ }).click();
+  await expect(deliveryMode).toHaveValue("Primi");
   expect(await visibleNumbers()).toEqual([1, 2, 3, 4]);
+  await expect(questionnaire.getByText(/Prior Obstetric Complications/)).toBeHidden();
   await questionnaire.getByRole("button", { name: /Normal Vaginal/ }).click();
+  await expect(deliveryMode).toHaveValue("NVD");
   expect(await visibleNumbers()).toEqual([1, 2, 3, 4, 5, 6, 7]);
 });
 

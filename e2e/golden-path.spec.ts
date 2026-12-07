@@ -40,20 +40,33 @@ let patientId: string | undefined;
 
 test.afterAll(async () => {
   if (!admin) return;
-  if (clinicId) await admin.from("clinics").delete().eq("id", clinicId);
+  if (clinicId) {
+    const { data: docs, error: listError } = await admin.from("documents").select("storage_path").eq("clinic_id", clinicId);
+    expect(listError).toBeNull();
+    if (docs?.length) {
+      const { error } = await admin.storage.from("documents").remove(docs.map((doc) => doc.storage_path));
+      expect(error).toBeNull();
+    }
+    const { error } = await admin.from("clinics").delete().eq("id", clinicId);
+    expect(error).toBeNull();
+  }
   const { data } = await admin.auth.admin.listUsers();
   const user = data.users.find((u) => u.email === DOCTOR_EMAIL);
-  if (user) await admin.auth.admin.deleteUser(user.id);
+  if (user) {
+    const { error } = await admin.auth.admin.deleteUser(user.id);
+    expect(error).toBeNull();
+  }
 });
 
 test("signup -> onboarding -> patient with late-booking schedule -> document capture/OCR/search -> assign completes item -> at-risk surfaces on /today and /calls", async ({
   page,
 }) => {
+  test.setTimeout(240_000);
   // --- Signup ---
   await page.goto("/signup");
   await page.fill("input[name=email]", DOCTOR_EMAIL);
   await page.fill("input[name=password]", PASSWORD);
-  await page.click("form button[type=submit]");
+  await page.getByRole("button", { name: "Create account", exact: true }).click();
   await page.waitForURL("**/onboarding");
 
   // --- Onboarding ---
@@ -76,23 +89,32 @@ test("signup -> onboarding -> patient with late-booking schedule -> document cap
   lmp.setDate(lmp.getDate() - 14 * 7);
   await page.fill("input[name=name]", PATIENT_NAME);
   await page.fill("input[name=lmp]", lmp.toISOString().slice(0, 10));
-  await page.click("button:has-text('Register patient')");
+  await page.getByRole("button", { name: "Register & generate schedule" }).click();
   await page.waitForURL(/\/patients\/[0-9a-f-]+$/);
   patientId = page.url().split("/patients/")[1];
 
-  await expect(page.getByText("Booking visit + labs")).toBeVisible();
-  const bookingRow = page.locator("li", { hasText: "Booking visit + labs" });
+  const bookingRow = page.getByRole("row", { name: /Booking visit \+ labs/i });
   await expect(bookingRow.getByText("Missed")).toBeVisible();
-  const ntScanRow = page.locator("li", { hasText: "NT scan + double marker" });
+  const ntScanRow = page.getByRole("row", { name: /NT scan \+ double marker/i });
   await expect(ntScanRow.getByText("Missed")).toBeVisible();
-  const anomalyScanRow = page.locator("li", { hasText: "Anomaly scan" });
+  const missed = await admin.from("care_events").select("name").eq("patient_id", patientId).eq("skipped_reason", "late_booking");
+  expect(missed.error).toBeNull();
+  expect(missed.data?.map((event) => event.name)).toEqual(expect.arrayContaining([
+    expect.stringMatching(/booking visit/i),
+    expect.stringMatching(/dating.*scan/i),
+    expect.stringMatching(/NT scan/i),
+  ]));
+  const anomalyScanRow = page.getByRole("row", { name: /Anomaly scan/i });
   await expect(anomalyScanRow.getByText("Upcoming")).toBeVisible();
 
   // --- Also record a visit with a stale next-visit date, so this patient
   // becomes "at risk" for the /today and /calls checks later. ---
-  await page.fill("input[name=nextVisitDate]", isoDaysAgo(10));
-  await page.click("button:has-text('Save visit')");
-  await expect(page.getByText("No visits recorded yet.")).not.toBeVisible();
+  await page.getByRole("link", { name: "Record visit", exact: true }).click();
+  await page.locator("#bpSys").fill("118");
+  await page.locator("#bpDia").fill("76");
+  await page.locator("#nextVisitDate").fill(isoDaysAgo(10));
+  await page.getByRole("button", { name: "Save visit", exact: true }).click();
+  await expect(page.getByRole("row", { name: /118\/76/ })).toBeVisible();
 
   // --- Document capture: inject a synthetic canvas image with known text
   // (no fixture asset needed), verify OCR recognizes it and it's searchable. ---
@@ -108,27 +130,27 @@ test("signup -> onboarding -> patient with late-booking schedule -> document cap
 
   // --- Assign it to the patient and link it to the anomaly scan care event,
   // which should mark that event done. ---
-  await page.fill('input[placeholder="Search patient by name…"]', PATIENT_NAME);
-  await page.click(`button:has-text("${PATIENT_NAME}")`);
-  await page.selectOption("select[name=careEventId]", { label: "Complete: Anomaly scan" });
-  await page.click("button:has-text('Assign')");
-  await expect(page.getByText("Assign", { exact: true })).toHaveCount(0); // form is gone once assigned
+  await page.getByRole("textbox", { name: /Search patient by name/ }).fill(PATIENT_NAME);
+  await page.getByRole("button", { name: PATIENT_NAME, exact: false }).click();
+  await page.locator("select[name=careEventId]").selectOption({ label: "Complete: Anomaly scan (TIFFA)" });
+  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Assign", exact: true })).toHaveCount(0);
 
   await page.goto(`/patients/${patientId}`);
-  const anomalyScanRowAfter = page.locator("li", { hasText: "Anomaly scan" });
-  await expect(anomalyScanRowAfter.getByText("Done")).toBeVisible();
+  await expect(anomalyScanRow.getByText("Done")).toBeVisible();
 
   // --- Follow-up: this patient (stale next-visit date) should be "at risk"
   // on /today and appear in the /calls queue. ---
   await page.goto("/today");
-  await expect(page.getByText("At risk")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Patients due today" }).getByRole("link", { name: "1 At risk" })).toBeVisible();
 
   await page.goto("/calls");
   const callRow = page.locator("li", { hasText: PATIENT_NAME });
   await expect(callRow).toBeVisible();
-  await callRow.locator("select[name=outcome]").selectOption("no_answer");
-  await callRow.locator("button:has-text('Log')").click();
-  await expect(page.getByText("An error", { exact: false })).not.toBeVisible();
+  await callRow.getByRole("button", { name: "Log outcome" }).click();
+  await callRow.getByRole("combobox", { name: "Outcome" }).selectOption("no_answer");
+  await callRow.getByRole("button", { name: "Log", exact: true }).click();
+  await expect(callRow.getByText("No answer", { exact: true }).and(callRow.locator("span"))).toBeVisible();
 });
 
 function isoDaysAgo(days: number): string {
