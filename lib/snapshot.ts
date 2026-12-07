@@ -10,6 +10,7 @@ import { patientFlags, vitalsFlags, sortFlags, type ClinicalFlag } from "@/lib/c
 import type { CareEventStatus, FollowUpRisk } from "@/lib/supabase/enums";
 import { isDemoActive } from "@/lib/auth";
 import { getDemoSnapshot } from "@/lib/demo-data";
+import { fetchAllPages } from "@/lib/fetchAllPages";
 
 export interface OpenEvent {
   id: string;
@@ -73,25 +74,39 @@ export const getClinicSnapshot = cache(async () => {
   const today = todayInClinicTimezone();
   const weekEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate() + WORKLIST_DAYS - 1);
 
-  const [{ data: patients }, { data: events }, { data: risks }, { data: visits }] = await Promise.all([
-    supabase
-      .from("patients")
-      .select("id, name, phone, clinic_patient_no, age, gravida, para, rh_negative, blood_group, lmp, edd, created_at, obstetric_questionnaire")
-      .eq("status", "active")
-      .order("name"),
-    supabase
-      .from("care_event_status")
-      .select("id, patient_id, name, kind, due_from, due_to, status")
-      .or(`status.in.(due,overdue),and(status.eq.upcoming,due_to.lte.${toISODate(weekEnd)})`)
-      .order("due_to"),
-    supabase.from("patient_followup_risk").select("patient_id, risk, next_visit_date, no_answer_streak"),
+  // Each query is paged (PostgREST caps a response at 1000 rows) and throws on error.
+  // Orderings end in a unique column so pages never skip or repeat rows.
+  const [patients, events, risks, visits] = await Promise.all([
+    fetchAllPages((from, to) =>
+      supabase
+        .from("patients")
+        .select("id, name, phone, clinic_patient_no, age, gravida, para, rh_negative, blood_group, lmp, edd, created_at, obstetric_questionnaire")
+        .eq("status", "active")
+        .order("name")
+        .order("id")
+        .range(from, to)
+    ),
+    fetchAllPages((from, to) =>
+      supabase
+        .from("care_event_status")
+        .select("id, patient_id, name, kind, due_from, due_to, status")
+        .or(`status.in.(due,overdue),and(status.eq.upcoming,due_to.lte.${toISODate(weekEnd)})`)
+        .order("due_to")
+        .order("id")
+        .range(from, to)
+    ),
+    fetchAllPages((from, to) =>
+      supabase.from("patient_followup_risk").select("patient_id, risk, next_visit_date, no_answer_streak").order("patient_id").range(from, to)
+    ),
     // One row per patient (latest visit), resolved in the DB; RLS-scoped.
-    supabase.from("latest_visits").select("patient_id, visit_date, bp_sys, bp_dia, hb, fhr, next_visit_date"),
+    fetchAllPages((from, to) =>
+      supabase.from("latest_visits").select("patient_id, visit_date, bp_sys, bp_dia, hb, fhr, next_visit_date").order("patient_id").range(from, to)
+    ),
   ]);
 
-  const riskBy = new Map((risks ?? []).map((r) => [r.patient_id, r]));
+  const riskBy = new Map(risks.map((r) => [r.patient_id, r]));
   const latestVisitBy = new Map<string, LatestVisit>();
-  for (const v of visits ?? []) {
+  for (const v of visits) {
     if (!v.patient_id || !v.visit_date) continue;
     latestVisitBy.set(v.patient_id, {
       visitDate: v.visit_date,
@@ -103,7 +118,7 @@ export const getClinicSnapshot = cache(async () => {
     });
   }
   const eventsBy = new Map<string, OpenEvent[]>();
-  for (const e of events ?? []) {
+  for (const e of events) {
     if (!e.patient_id || !e.id) continue;
     const list = eventsBy.get(e.patient_id) ?? [];
     list.push({
@@ -117,7 +132,7 @@ export const getClinicSnapshot = cache(async () => {
     eventsBy.set(e.patient_id, list);
   }
 
-  const rows: PatientRow[] = (patients ?? []).map((p) => {
+  const rows: PatientRow[] = patients.map((p) => {
     const ga = p.lmp ? gestationalAge(parseLocalDate(p.lmp), today) : null;
     const risk = riskBy.get(p.id);
     const latestVisit = latestVisitBy.get(p.id) ?? null;
