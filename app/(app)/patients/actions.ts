@@ -16,9 +16,9 @@ import { parseQuestionnaireForm } from "@/lib/obstetricQuestionnaire";
 import { getT } from "@/lib/i18n/server";
 import type { Translator } from "@/lib/i18n/translate-client";
 
-export interface ActionResult {
-  error: string | null;
-}
+import type { ActionResult } from "@/app/(app)/patients/[id]/actions";
+
+export type { ActionResult };
 
 function makePatientSchema(t: Translator) {
   return z.object({
@@ -165,6 +165,7 @@ export async function createPatient(_prev: ActionResult, formData: FormData): Pr
     );
 
     if (insertError || !patientId) {
+      if (insertError?.code === "23505") return { error: t("patients.error.duplicateCardNo") };
       return { error: insertError?.message ?? t("patients.error.createFailed") };
     }
 

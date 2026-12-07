@@ -407,7 +407,7 @@ export async function updatePatient(
   // Fetch current patient record to check if LMP or Rh changed
   const { data: currentPatient, error: fetchErr } = await supabase
     .from("patients")
-    .select("lmp, edd, rh_negative, status, pregnancy_status")
+    .select("status, pregnancy_status")
     .eq("id", patientId)
     .single();
 
@@ -423,41 +423,17 @@ export async function updatePatient(
     finalEdd = toISODate(eddFromLmp(lmpDate));
   }
 
-  // Update patient demographics and dating
-  const { error: updateErr } = await supabase
-    .from("patients")
-    .update({
-      name: input.name,
-      clinic_patient_no: input.clinicPatientNo || null,
-      phone: input.phone || null,
-      alt_phone: input.altPhone || null,
-      age: input.age === "" || input.age === undefined ? null : input.age,
-      address: input.address || null,
-      gravida: input.gravida === "" || input.gravida === undefined ? null : input.gravida,
-      para: input.para === "" || input.para === undefined ? null : input.para,
-      blood_group: input.bloodGroup || null,
-      rh_negative: input.rhNegative,
-      lmp: input.lmp,
-      edd: finalEdd,
-      edd_source: input.eddSource,
-      ...(questionnaire && { obstetric_questionnaire: questionnaire.data as unknown as Json }),
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", patientId);
-
-  if (updateErr) {
-    return { error: updateErr.message };
-  }
-
-  // If LMP or Rh Negative status changed, recalculate and diff the care events schedule
-  const lmpChanged = currentPatient.lmp !== input.lmp;
-  const rhChanged = currentPatient.rh_negative !== input.rhNegative;
-
   const pregnancyOpen =
     currentPatient.status !== "delivered" && currentPatient.status !== "closed" &&
     currentPatient.pregnancy_status !== "delivered" && currentPatient.pregnancy_status !== "closed";
 
-  if ((lmpChanged || rhChanged) && pregnancyOpen) {
+  // Re-diff the schedule on every save of an open pregnancy (not only when LMP/Rh changed),
+  // so a schedule left stale by an earlier failure heals on the next save.
+  let toUpdateDates: { template_item_id: string; due_from: string; due_to: string; skipped_reason: string | null }[] = [];
+  let toSkip: string[] = [];
+  let toInsert: Json[] = [];
+
+  if (pregnancyOpen) {
     const { data: template } = await supabase
       .from("schedule_templates")
       .select("id")
@@ -484,17 +460,13 @@ export async function updatePatient(
         }));
 
         const [y, m, d] = input.lmp.split("-").map(Number);
-        const lmpDate = new Date(y, m - 1, d);
-        const today = todayInClinicTimezone();
-
         const regenerated = generateSchedule(
-          lmpDate,
+          new Date(y, m - 1, d),
           scheduleItems,
           { rhNegative: input.rhNegative },
-          today
+          todayInClinicTimezone()
         );
 
-        // Fetch existing care events for this patient
         const { data: existingCareEvents } = await supabase
           .from("care_events")
           .select("id, template_item_id, completed_at, skipped_reason")
@@ -513,49 +485,53 @@ export async function updatePatient(
           }));
 
         const diff = diffRegeneratedSchedule(regenerated, existingForDiff);
-
-        // Update dates for uncompleted & non-skipped events
-        for (const upd of diff.toUpdateDates) {
-          await supabase
-            .from("care_events")
-            .update({
-              due_from: toISODate(upd.dueFrom),
-              due_to: toISODate(upd.dueTo),
-              skipped_reason: upd.skippedReason,
-            })
-            .eq("patient_id", patientId)
-            .eq("template_item_id", upd.templateItemId)
-            .is("completed_at", null)
-            .or("skipped_reason.is.null,skipped_reason.eq.late_booking,skipped_reason.eq.no_longer_applicable");
-        }
-
+        toUpdateDates = diff.toUpdateDates.map((u) => ({
+          template_item_id: u.templateItemId,
+          due_from: toISODate(u.dueFrom),
+          due_to: toISODate(u.dueTo),
+          skipped_reason: u.skippedReason,
+        }));
         // Items the corrected schedule no longer includes (e.g. Rh- -> Rh+ drops anti_d)
-        if (diff.toSkip.length > 0) {
-          await supabase
-            .from("care_events")
-            .update({ skipped_reason: "no_longer_applicable" })
-            .eq("patient_id", patientId)
-            .in("template_item_id", diff.toSkip)
-            .is("completed_at", null)
-            .is("skipped_reason", null);
-        }
-
-        // Insert newly applicable items (e.g. anti_d if changed to Rh-)
-        if (diff.toInsert.length > 0) {
-          const rowsToInsert = diff.toInsert.map((e) => ({
-            clinic_id: me.clinicId,
-            patient_id: patientId,
-            template_item_id: e.templateItemId,
-            name: e.name,
-            kind: e.kind,
-            due_from: toISODate(e.dueFrom),
-            due_to: toISODate(e.dueTo),
-            skipped_reason: e.skippedReason,
-          }));
-          await supabase.from("care_events").insert(rowsToInsert);
-        }
+        toSkip = diff.toSkip;
+        // Newly applicable items (e.g. anti_d if changed to Rh-)
+        toInsert = diff.toInsert.map((e) => ({
+          clinic_id: me.clinicId,
+          template_item_id: e.templateItemId,
+          name: e.name,
+          kind: e.kind,
+          due_from: toISODate(e.dueFrom),
+          due_to: toISODate(e.dueTo),
+          skipped_reason: e.skippedReason,
+        }));
       }
     }
+  }
+
+  // Patient row and schedule changes commit together or not at all.
+  const { error: updateErr } = await supabase.rpc("update_patient_with_schedule", {
+    p_patient_id: patientId,
+    p_patient: {
+      name: input.name,
+      clinic_patient_no: input.clinicPatientNo || null,
+      phone: input.phone || null,
+      alt_phone: input.altPhone || null,
+      age: input.age === "" || input.age === undefined ? null : input.age,
+      address: input.address || null,
+      gravida: input.gravida === "" || input.gravida === undefined ? null : input.gravida,
+      para: input.para === "" || input.para === undefined ? null : input.para,
+      blood_group: input.bloodGroup || null,
+      rh_negative: input.rhNegative,
+      lmp: input.lmp,
+      edd: finalEdd,
+      edd_source: input.eddSource,
+      ...(questionnaire && { obstetric_questionnaire: questionnaire.data as unknown as Json }),
+    },
+    p_date_updates: toUpdateDates,
+    p_skip: toSkip,
+    p_inserts: toInsert,
+  });
+  if (updateErr) {
+    return { error: updateErr.code === "23505" ? t("patients.error.duplicateCardNo") : updateErr.message };
   }
 
   revalidatePatientViews(patientId);

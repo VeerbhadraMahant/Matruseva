@@ -1023,6 +1023,16 @@ export type Database = {
         Args: { p_patient: Json; p_care_events: Json }
         Returns: string
       }
+      update_patient_with_schedule: {
+        Args: {
+          p_patient_id: string
+          p_patient: Json
+          p_date_updates: Json
+          p_skip: string[]
+          p_inserts: Json
+        }
+        Returns: undefined
+      }
       record_delivery: {
         Args: {
           p_patient_id: string

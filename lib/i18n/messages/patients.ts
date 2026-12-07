@@ -80,6 +80,7 @@ export const patients = defineArea({
     "patients.error.lmpFuture": "LMP date cannot be in the future",
     "patients.error.createFailed": "Could not create patient.",
     "patients.error.duplicate": "A patient with this name and phone is already registered. Check the existing record in Patients.",
+    "patients.error.duplicateCardNo": "This card number is already used by another patient.",
     "patients.error.dbConnection": "Database connection failed. Please check your Supabase configuration.",
     "patients.error.createFailedFinal": "Failed to create patient record.",
 
@@ -246,6 +247,7 @@ export const patients = defineArea({
     "patients.error.lmpFuture": "LMP की तारीख़ भविष्य की नहीं हो सकती",
     "patients.error.createFailed": "मरीज़ को पंजीकृत नहीं किया जा सका।",
     "patients.error.duplicate": "इस नाम और फ़ोन वाला मरीज़ पहले से पंजीकृत है। मरीज़ों की सूची में रिकॉर्ड देखें।",
+    "patients.error.duplicateCardNo": "यह कार्ड नंबर किसी अन्य मरीज़ के पास पहले से है।",
     "patients.error.dbConnection": "डेटाबेस से कनेक्शन नहीं हो सका। कृपया अपनी Supabase सेटिंग जाँचें।",
     "patients.error.createFailedFinal": "मरीज़ का रिकॉर्ड नहीं बन सका।",
 
@@ -408,6 +410,7 @@ export const patients = defineArea({
     "patients.error.lmpFuture": "LMP ची तारीख भविष्यातील असू शकत नाही",
     "patients.error.createFailed": "रुग्णाची नोंद करता आली नाही.",
     "patients.error.duplicate": "या नावाचा आणि फोन क्रमांकाचा रुग्ण आधीच नोंदणीकृत आहे. रुग्णांच्या यादीत नोंद पहा.",
+    "patients.error.duplicateCardNo": "हा कार्ड क्रमांक आधीच दुसऱ्या रुग्णासाठी वापरला आहे.",
     "patients.error.dbConnection": "डेटाबेसशी जोडणी झाली नाही. कृपया तुमची Supabase सेटिंग्ज तपासा.",
     "patients.error.createFailedFinal": "रुग्णाची नोंद तयार करता आली नाही.",
 
