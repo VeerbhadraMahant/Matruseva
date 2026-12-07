@@ -33,6 +33,7 @@ import { DeleteDocumentButton } from "@/components/DeleteDocumentButton";
 import { Panel, Tag, Empty, SEVERITY_TONE, buttonPrimary, buttonSecondary, card, pageBody, th, td, type Tone } from "@/components/ui";
 import type { CareEventStatus, ContactOutcome, FollowUpRisk } from "@/lib/supabase/enums";
 import { getDemoPatientDetail } from "@/lib/demo-data";
+import { demoVisitsToRecords } from "@/lib/obstetricReportData";
 import { getPatientPostnatal } from "@/lib/postnatalData";
 import { PostnatalPanel } from "@/components/postnatal/PostnatalPanel";
 
@@ -120,24 +121,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
     const demo = getDemoPatientDetail(id);
     patient = demo.patient as unknown as PatientRecord;
     careEvents = demo.careEvents as CareEventRecord[];
-    visits = demo.visits.map((v) => ({
-      id: v.id,
-      patient_id: v.patient_id,
-      clinic_id: "00000000-0000-0000-0000-000000000002",
-      visit_date: v.visit_date,
-      bp_sys: v.bp_sys,
-      bp_dia: v.bp_dia,
-      hb: v.hb,
-      fhr: v.fhr,
-      weight: v.weight,
-      fundal_height: v.fundal_height,
-      ga_weeks: null,
-      notes: v.notes,
-      next_visit_date: v.next_visit_date,
-      created_at: v.created_at,
-      created_by: null,
-      client_request_id: null,
-    }));
+    visits = demoVisitsToRecords(demo.visits);
     documents = demo.documents as DocRecord[];
     contacts = demo.contacts as ContactRecord[];
     risk = demo.risk as RiskRecord;
