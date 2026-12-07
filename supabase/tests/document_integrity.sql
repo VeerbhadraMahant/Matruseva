@@ -41,6 +41,36 @@ do $$ declare stamp timestamptz; before_lmp date; begin
   if not exists(select 1 from public.patients where id='a0000000-0000-4000-8000-000000000003' and name='Synthetic patient' and lmp is not distinct from before_lmp and updated_at=stamp) then raise exception 'partial dating update'; end if;
 end $$;
 reset role;
+insert into public.schedule_templates(id,clinic_id)
+values ('a0000000-0000-4000-8000-000000000006','a0000000-0000-4000-8000-000000000002');
+insert into public.schedule_template_items(template_id,code,name,kind,window_start_week,window_end_week)
+values
+  ('a0000000-0000-4000-8000-000000000006','qa-missed','Synthetic already missed','test',1,1),
+  ('a0000000-0000-4000-8000-000000000006','qa-overdue','Synthetic now overdue','test',5,5);
+update public.patients set created_at=now()-interval '20 days' where id='a0000000-0000-4000-8000-000000000003';
+set local role authenticated;
+do $$
+declare
+  stamp timestamptz;
+  today_ist date := (now() at time zone 'Asia/Kolkata')::date;
+  patient_id uuid := 'a0000000-0000-4000-8000-000000000003';
+  changes jsonb := jsonb_build_object('name','Synthetic patient','lmp',(today_ist-42)::text,
+    'edd',(today_ist+238)::text,'edd_source','lmp','rh_negative',false);
+begin
+  select updated_at into stamp from public.patients where id=patient_id;
+  begin
+    perform public.update_patient_and_schedule(patient_id, stamp, changes || jsonb_build_object('lmp',today_ist+1));
+    raise exception 'accepted a future LMP';
+  exception when raise_exception then
+    if sqlerrm <> 'Valid patient data required' then raise; end if;
+  end;
+  perform public.update_patient_and_schedule(patient_id, stamp, changes);
+  if not exists(select 1 from public.care_event_status where name='Synthetic already missed' and skipped_reason='late_booking')
+    then raise exception 'lost the registration-time missed status'; end if;
+  if not exists(select 1 from public.care_event_status where name='Synthetic now overdue' and status='overdue' and skipped_reason is null)
+    then raise exception 'redating hid an overdue event'; end if;
+end $$;
+reset role;
 rollback;
 
 -- Check the database behavior with two clinics and signed-in role claims.

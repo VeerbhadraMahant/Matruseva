@@ -316,15 +316,20 @@ export async function closePregnancy(
   return { error: null };
 }
 
+const optionalPregnancyCount = z.preprocess(
+  (value) => typeof value === "string" && !value.trim() ? null : value,
+  z.coerce.number().int().nonnegative().max(20).nullable().optional(),
+);
+
 const updatePatientSchema = z.object({
-  name: z.string().min(2),
+  name: z.string().trim().min(2),
   clinicPatientNo: z.string().trim().max(40).optional().or(z.literal("")),
   phone: z.string().optional().or(z.literal("")),
   altPhone: z.string().optional().or(z.literal("")),
   age: z.coerce.number().int().positive().max(70).optional().or(z.literal("")),
   address: z.string().optional().or(z.literal("")),
-  gravida: z.coerce.number().int().nonnegative().max(20).optional().or(z.literal("")),
-  para: z.coerce.number().int().nonnegative().max(20).optional().or(z.literal("")),
+  gravida: optionalPregnancyCount,
+  para: optionalPregnancyCount,
   bloodGroup: z.string().optional().or(z.literal("")),
   rhNegative: z
     .string()
@@ -356,6 +361,7 @@ export async function updatePatient(
     };
   }
   const input = parsed.data;
+  if (input.lmp > toISODate(todayInClinicTimezone())) return { error: t("patients.error.lmpFuture") };
   // Only present when the modal's questionnaire section was opened; absent leaves the stored one untouched.
   const questionnaire = parseQuestionnaireForm(raw);
   if (questionnaire && !questionnaire.success) return { error: t("patientDetail.error.invalidInput") };
@@ -421,8 +427,8 @@ export async function updatePatient(
       alt_phone: input.altPhone || null,
       age: input.age === "" || input.age === undefined ? null : input.age,
       address: input.address || null,
-      gravida: input.gravida === "" || input.gravida === undefined ? null : input.gravida,
-      para: input.para === "" || input.para === undefined ? null : input.para,
+      gravida: input.gravida ?? null,
+      para: input.para ?? null,
       blood_group: input.bloodGroup || null,
       rh_negative: input.rhNegative,
       lmp: input.lmp,

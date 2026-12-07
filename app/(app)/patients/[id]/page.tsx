@@ -352,7 +352,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
                     hb: latest?.hb ?? null,
                     fhr: latest?.fhr ?? null,
                     riskFlags: flags.map((f) => f.label),
-                    nextVisitDate: firstOverdue?.dueFrom ?? null,
+                    nextVisitDate: nextVisit,
                     clinicName: me.clinicName,
                   }}
                 />
