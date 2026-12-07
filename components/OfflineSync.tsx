@@ -92,11 +92,11 @@ export function OfflineSync({ userId }: { userId: string }) {
 
   const refresh = useCallback(async () => {
     try {
-      setEntries(await getOfflineQueue().list());
+      setEntries((await getOfflineQueue().list()).filter((entry) => entry.userId === userId));
     } catch {
       setEntries([]); // IndexedDB unavailable: nothing is queued
     }
-  }, []);
+  }, [userId]);
 
   // Lets non-React code (offline queue, submit helpers) translate its messages.
   useEffect(() => {
@@ -108,17 +108,17 @@ export function OfflineSync({ userId }: { userId: string }) {
   }, [userId]);
 
   const flush = useCallback(async () => {
-    if (!navigator.onLine) return;
     let sent = 0;
     let retryAt: number | null = null;
     await runExclusive(async () => {
       const queue = getOfflineQueue();
-      if ((await queue.list()).every((e) => e.status !== "pending")) return;
-      setSyncing(true);
+      const entries = await queue.list();
+      if (!entries.length) return;
+      setSyncing(navigator.onLine && entries.some((entry) => entry.userId === userId && entry.status === "pending"));
       try {
         const res = await flushQueue(queue, send, { isOnline: () => navigator.onLine, userId });
         sent = res.sent;
-        retryAt = nextRetryAt(await queue.list());
+        if (navigator.onLine) retryAt = nextRetryAt(await queue.list());
       } finally {
         setSyncing(false);
       }

@@ -56,10 +56,10 @@ function toAsciiDigits(text: string): string {
   return text.replace(DEVANAGARI_DIGITS, (d) => String(d.charCodeAt(0) - 0x0966));
 }
 
-// 10+ digits, optionally split by spaces or dashes: phones, Aadhaar, ABHA numbers.
+// 10+ digits, optionally separated by spaces, dashes or dictation punctuation.
 // A dot only blocks the match when it is a decimal point ("9.8"), not sentence punctuation.
 // shortcut: space-separated readings ("FHR 146 148 150 144") also match and are scrubbed; fine for privacy, loses that series.
-const LONG_NUMBER = /(?<!\d)(?<!\d\.)\d(?:[\s-]?\d){9,}(?!\d)(?!\.\d)/g;
+const LONG_NUMBER = /(?<!\d)(?<!\d\.)\d(?:[\s,،\p{Pd}]{0,3}\d){9,}(?!\d)(?!\.\d)/gu;
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 
 function buildMatcher(terms: KnownTerm[]) {

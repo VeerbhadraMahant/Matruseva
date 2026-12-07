@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { RECOVERY_COOKIE, verifyRecoveryProof } from "@/lib/passwordRecovery";
 import { createClient } from "@/lib/supabase/server";
+import { isSupabaseAuthCookie } from "@/lib/supabase/claims";
 import { getT } from "@/lib/i18n/server";
 import type { Translator } from "@/lib/i18n/translate-client";
 import { DEMO_COOKIE, DEMO_EMAIL, DEMO_PASSWORD, isDemoModeEnabled, isSupabaseConfigured } from "@/lib/demo";
@@ -137,9 +138,19 @@ export async function logout(): Promise<void> {
   const cookieStore = await cookies();
   const demo = isDemoModeEnabled() && cookieStore.get(DEMO_COOKIE)?.value === "1";
   cookieStore.delete(DEMO_COOKIE);
+  cookieStore.delete(RECOVERY_COOKIE);
   if (demo) redirect("/login");
-  const supabase = await createClient();
-  await supabase.auth.signOut();
+  try {
+    const supabase = await createClient();
+    const { error } = await supabase.auth.signOut();
+    if (error) console.warn("Remote sign-out could not be confirmed");
+  } catch {
+    console.warn("Remote sign-out could not be confirmed");
+  } finally {
+    for (const cookie of cookieStore.getAll()) {
+      if (isSupabaseAuthCookie(cookie.name)) cookieStore.delete(cookie.name);
+    }
+  }
   redirect("/login");
 }
 

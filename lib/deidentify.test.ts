@@ -52,6 +52,12 @@ describe("deidentify", () => {
     expect(out).toBe("BP 110/70, iron 100 mg, 28 weeks, FHR 146");
   });
 
+  it("scrubs comma-separated digits emitted by dictation", () => {
+    expect(deidentify("Call 9, 8, 4, 5, 0, 1, 2, 3, 4, 5. BP 120/80.", terms))
+      .toBe("Call [PHONE]. BP 120/80.");
+    expect(findLeaks("Call 9, 8, 4, 5, 0, 1, 2, 3, 4, 5.", terms)).toHaveLength(1);
+  });
+
   it("scrubs a phone number at the end of a sentence or glued to \"no.\"", () => {
     expect(deidentify("call 9845012345.", terms)).toBe("call [PHONE].");
     expect(deidentify("mobile no.9845012345 ok", terms)).toBe("mobile no.[PHONE] ok");

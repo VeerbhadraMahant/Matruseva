@@ -195,7 +195,7 @@ const BP_STRONG_SEP = "\\s*(?:\\/|by|over|बाय|बटा|ओवर)\\s*";
 
 const KW_BP = kw(["bp", "b p", "blood pressure", "raktachap", "raktdaab", "raktadab", "बीपी", "ब्लड प्रेशर", "रक्तचाप", "रक्तदाब", "रक्त दाब"]);
 const KW_WEIGHT = kw(["weight", "wt", "vajan", "wazan", "vazan", "bhaar", "वजन", "वज़न", "वजन", "भार"]);
-const KW_HB = kw(["hb", "haemoglobin", "hemoglobin", "hemo", "हीमोग्लोबिन", "हिमोग्लोबिन", "हेमोग्लोबिन", "एचबी", "हिमोग्लोबीन"]);
+const KW_HB = kw(["hb", "haemoglobin", "hemoglobin", "hema globin", "hemo globin", "himagloban", "hemo", "हीमोग्लोबिन", "हिमोग्लोबिन", "हेमोग्लोबिन", "एचबी", "हिमोग्लोबीन"]);
 const KW_FHR = kw([
   "fhr", "fetal heart rate", "fetal heart", "foetal heart", "baby heart", "heart rate", "fhs", "dhadkan", "thoke",
   "एफएचआर", "धड़कन", "धडकन", "ठोके", "हृदय गति",

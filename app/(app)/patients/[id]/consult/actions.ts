@@ -4,6 +4,7 @@ import { unstable_rethrow } from "next/navigation";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getDemoStore } from "@/lib/demo-data";
+import { STT_LANGS, type SttLang } from "@/lib/localSpeech";
 import {
   ScribeError,
   createJob,
@@ -44,17 +45,19 @@ function message(e: unknown): string {
 
 async function authorize(token: string) {
   const me = await getCurrentUser();
-  const job = verifyJobToken(token);
-  if (!job || job.clinicId !== me.clinicId) throw new ScribeError("This recording session has expired. Please record again.");
+  const job = verifyJobToken(token, me);
+  if (!job) throw new ScribeError("This recording session has expired. Please record again.");
   return { me, job };
 }
 
-export async function startConsultation(patientId: string): Promise<{ token: string } | { error: string }> {
+export async function startConsultation(patientId: string, consent: boolean, language?: SttLang): Promise<{ token: string } | { error: string }> {
   try {
     const me = await getCurrentUser();
+    if (consent !== true) return { error: "Patient consent is required before recording." };
+    if (language !== undefined && !STT_LANGS.includes(language)) return { error: "Choose a supported recording language." };
     if (typeof patientId !== "string" || !(await loadPatient(patientId, me))) return { error: "Patient not found." };
-    const jobId = await createJob();
-    return { token: signJobToken({ jobId, patientId, clinicId: me.clinicId }) };
+    const jobId = await createJob(language);
+    return { token: signJobToken({ jobId, patientId, clinicId: me.clinicId, userId: me.userId }) };
   } catch (e) {
     return { error: message(e) };
   }
@@ -80,13 +83,12 @@ export async function checkConsultation(token: string): Promise<CheckResult> {
     }
     if (status.job_state !== "Completed") return { state: "processing" };
 
+    const patient = await loadPatient(job.patientId, me);
+    if (!patient) throw new ScribeError("Patient not found.");
     const segments = await downloadTranscript(job.jobId, status);
     if (!segments.length) return { state: "done", segments, summary: null, summaryError: "No speech was detected in the recording." };
 
     try {
-      // Inside the inner try so a DB hiccup costs only the summary, not the transcript.
-      const patient = await loadPatient(job.patientId, me);
-      if (!patient) throw new ScribeError("Patient not found.");
       const terms = await knownTerms({ patientName: patient.name, doctorName: me.fullName, address: patient.address });
       return { state: "done", segments, summary: await summarize(segments, terms), summaryError: null };
     } catch (e) {

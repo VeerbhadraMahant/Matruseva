@@ -9,8 +9,8 @@ const MAX_BYTES = 4_400_000;
 export async function POST(request: Request) {
   try {
     const me = await requireApiUser();
-    const job = verifyJobToken(request.headers.get("x-consult-token"));
-    if (!job || job.clinicId !== me.clinicId) return Response.json({ error: "Recording session expired." }, { status: 403 });
+    const job = verifyJobToken(request.headers.get("x-consult-token"), me);
+    if (!job) return Response.json({ error: "Recording session expired." }, { status: 403 });
 
     const rawIndex = request.headers.get("x-part-index");
     const index = rawIndex && /^(0|[1-9]\d*)$/.test(rawIndex) ? Number(rawIndex) : NaN;

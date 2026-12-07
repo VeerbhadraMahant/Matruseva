@@ -32,17 +32,20 @@ test("records a consultation on a phone and shows transcript plus de-identified 
   await page.waitForURL("**/today");
 
   await page.goto("/patients/p2-sunita-verma");
+  await page.getByText("More", { exact: true }).click();
   await page.getByRole("link", { name: "Record consultation" }).click();
   await page.waitForURL("**/patients/p2-sunita-verma/consult");
 
   const start = page.getByRole("button", { name: "Start recording" });
   await expect(start).toBeDisabled(); // consent first
+  await page.getByLabel("Recording language").selectOption("hi-IN");
   await page.getByLabel("The patient has agreed to this consultation being recorded.").check();
   await start.click();
 
-  await expect(page.getByText("Recording", { exact: false }).first()).toBeVisible();
+  const stop = page.getByRole("button", { name: "Stop and transcribe" });
+  await expect(stop).toBeEnabled();
   await page.waitForTimeout(38_000); // one full pass of the fixture
-  await page.getByRole("button", { name: "Stop and transcribe" }).click();
+  await stop.click();
 
   const transcript = page.getByRole("heading", { name: "Transcript" });
   await expect(transcript).toBeVisible({ timeout: 180_000 });

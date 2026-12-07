@@ -12,6 +12,7 @@ import {
   type CheckResult,
 } from "@/app/(app)/patients/[id]/consult/actions";
 import type { ConsultSummary } from "@/lib/consultation";
+import type { SttLang } from "@/lib/localSpeech";
 
 type Done = Extract<CheckResult, { state: "done" }>;
 type Phase =
@@ -89,6 +90,7 @@ async function uploadPart(token: string, part: Part): Promise<void> {
 export function ConsultationRecorder({ patientId }: { patientId: string }) {
   const t = useT();
   const [consent, setConsent] = useState(false);
+  const [language, setLanguage] = useState<SttLang | "auto">("auto");
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [notice, setNotice] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
@@ -174,7 +176,7 @@ export function ConsultationRecorder({ patientId }: { patientId: string }) {
   }
 
   async function start() {
-    if (starting.current) return;
+    if (starting.current || !consent) return;
     starting.current = true;
     try {
       await begin();
@@ -201,7 +203,7 @@ export function ConsultationRecorder({ patientId }: { patientId: string }) {
 
     let res: Awaited<ReturnType<typeof startConsultation>>;
     try {
-      res = await startConsultation(patientId);
+      res = await startConsultation(patientId, consent, language === "auto" ? undefined : language);
     } catch {
       res = { error: t("consult.genericError") };
     }
@@ -406,6 +408,15 @@ export function ConsultationRecorder({ patientId }: { patientId: string }) {
 
         {(phase.kind === "idle" || phase.kind === "error") && (
           <>
+            <label className="flex flex-wrap items-center gap-2 text-[14px]">
+              <span>{t("consult.recordingLanguage")}</span>
+              <select className="min-h-11 rounded-lg border px-3" value={language} onChange={(event) => setLanguage(event.target.value as typeof language)}>
+                <option value="auto">{t("consult.autoLanguage")}</option>
+                <option value="en-IN">English</option>
+                <option value="hi-IN">हिन्दी</option>
+                <option value="mr-IN">मराठी</option>
+              </select>
+            </label>
             <label className="flex min-h-11 cursor-pointer items-start gap-3 text-[14px]">
               <input type="checkbox" className="mt-1 h-4 w-4 accent-[var(--color-primary)]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
               <span>{t("consult.consent")}</span>

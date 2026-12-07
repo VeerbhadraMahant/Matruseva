@@ -12,28 +12,34 @@ describe("job token", () => {
     vi.useRealTimers();
   });
 
-  const payload = { jobId: "20261124_abc", patientId: "p2-sunita-verma", clinicId: "demo-clinic-id" };
+  const payload = { jobId: "20261124_abc", patientId: "p2-sunita-verma", clinicId: "demo-clinic-id", userId: "synthetic-recorder" };
 
   it("round-trips a genuine token", () => {
-    expect(verifyJobToken(signJobToken(payload))).toMatchObject(payload);
+    expect(verifyJobToken(signJobToken(payload), payload)).toMatchObject(payload);
+  });
+
+  it("admits only the recording owner in the original clinic", () => {
+    const token = signJobToken(payload);
+    expect(verifyJobToken(token, { ...payload, userId: "another-staff-member" })).toBeNull();
+    expect(verifyJobToken(token, { ...payload, clinicId: "another-clinic" })).toBeNull();
   });
 
   it("rejects tampered, foreign-key and expired tokens", () => {
     const token = signJobToken(payload);
     const [data, sig] = token.split(".");
     const forged = Buffer.from(JSON.stringify({ ...payload, clinicId: "other", exp: 9e9 })).toString("base64url");
-    expect(verifyJobToken(`${forged}.${sig}`)).toBeNull();
-    expect(verifyJobToken(`${data}.${sig.slice(0, -2)}xx`)).toBeNull();
-    expect(verifyJobToken("garbage")).toBeNull();
-    expect(verifyJobToken(undefined)).toBeNull();
+    expect(verifyJobToken(`${forged}.${sig}`, payload)).toBeNull();
+    expect(verifyJobToken(`${data}.${sig.slice(0, -2)}xx`, payload)).toBeNull();
+    expect(verifyJobToken("garbage", payload)).toBeNull();
+    expect(verifyJobToken(undefined, payload)).toBeNull();
 
     vi.stubEnv("CONSULT_JOB_SECRET", "b".repeat(32));
-    expect(verifyJobToken(token)).toBeNull();
+    expect(verifyJobToken(token, payload)).toBeNull();
 
     vi.stubEnv("CONSULT_JOB_SECRET", "a".repeat(32));
     vi.useFakeTimers();
     vi.setSystemTime(Date.now() + 7 * 60 * 60 * 1000);
-    expect(verifyJobToken(token)).toBeNull();
+    expect(verifyJobToken(token, payload)).toBeNull();
   });
 });
 
@@ -93,6 +99,15 @@ describe("summarize", () => {
   it("withholds identifying text", async () => {
     await expect(summarize([{ speaker: "0", start: 0, text: "Sunitabehen came" }], terms)).rejects.toThrow(/withheld/);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("keeps the raw transcript out of the summary model when the writing system is unsupported", async () => {
+    const unsupported = [{ speaker: "0", start: 0, text: "نمبر 9, 8, 4, 5, 0, 1, 2, 3, 4, 5" }];
+    await expect(summarize(unsupported, terms)).rejects.toThrow(/unsupported writing system/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("withholds a generated draft containing a known identifier", async () => {
+    fetchMock.mockResolvedValueOnce(ok(JSON.stringify({ ...full, findings: ["Sunita: BP 140/92"] })));
+    await expect(summarize(segments, terms)).rejects.toThrow(/personal details/);
   });
   it("rejects invalid JSON or fields and never switches to a cloud service", async () => {
     fetchMock.mockResolvedValueOnce(ok(JSON.stringify({ ...full, plan: "not a list" }))).mockResolvedValueOnce(ok("not json"));
