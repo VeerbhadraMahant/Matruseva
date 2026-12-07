@@ -1,4 +1,5 @@
 import { SupportedLanguage } from "@/lib/whatsapp";
+import { isDuplicateRequest } from "@/lib/idempotency";
 
 export interface BotProcessResult {
   success: boolean;
@@ -62,62 +63,38 @@ export function buildAutomatedReminderMessage(opts: BotPromptOptions): string {
   );
 }
 
-/** Detects user intent from incoming text message in EN/HI/MR */
-function detectIntent(text: string): "confirm" | "reschedule" | "info" | "fallback" {
-  const t = text.trim().toLowerCase();
+/**
+ * Detects user intent from incoming text in EN/HI/MR. Exact menu digits or whole-word keywords only.
+ * Negations and reschedule words win over confirm; anything unclear falls back to the menu.
+ */
+export function detectIntent(text: string): "confirm" | "reschedule" | "info" | "fallback" {
+  const t = text.trim().toLowerCase().replace(/’/g, "'");
+  if (t === "1" || t === "१") return "confirm";
+  if (t === "2" || t === "२") return "reschedule";
+  if (t === "3" || t === "३") return "info";
 
-  // 1. Confirm intents: "1", "१", "confirm", "yes", "haan", "हो", "येणार", "आएंगे", "आऊंगी", "होय"
-  if (
-    t === "1" ||
-    t === "१" ||
-    t.includes("confirm") ||
-    t.includes("yes") ||
-    t.includes("haan") ||
-    t.includes("hanji") ||
-    t.includes("हो") ||
-    t.includes("येणार") ||
-    t.includes("येतो") ||
-    t.includes("आएंगे") ||
-    t.includes("आऊंगी") ||
-    t.includes("visit")
-  ) {
-    return "confirm";
-  }
+  // Split on non-word characters; \p{M} keeps Devanagari vowel signs attached to their letters.
+  const words = new Set(t.split(/[^\p{L}\p{M}\p{N}']+/u).filter(Boolean));
+  const has = (...w: string[]) => w.some((x) => words.has(x));
 
-  // 2. Reschedule intents: "2", "२", "reschedule", "call", "help", "change", "मदत", "कॉल", "तारीख", "बदला", "मदद"
   if (
-    t === "2" ||
-    t === "२" ||
-    t.includes("reschedule") ||
-    t.includes("call") ||
-    t.includes("help") ||
-    t.includes("मदत") ||
-    t.includes("मदद") ||
-    t.includes("कॉल") ||
-    t.includes("तारीख") ||
-    t.includes("बदला") ||
-    t.includes("फोन")
+    has("reschedule", "call", "help", "change", "not", "cant", "can't", "cannot", "won't", "wont", "nahi", "nahin", "no") ||
+    has("मदत", "मदद", "कॉल", "तारीख", "बदला", "फोन", "नहीं", "नही", "नाही", "नको")
   ) {
     return "reschedule";
   }
-
-  // 3. Info intents: "3", "३", "scan", "test", "info", "prep", "सोनोग्राफी", "तपासणी", "जांच", "तयारी", "डॉक्युमेंट"
   if (
-    t === "3" ||
-    t === "३" ||
-    t.includes("scan") ||
-    t.includes("test") ||
-    t.includes("info") ||
-    t.includes("prep") ||
-    t.includes("सोनोग्राफी") ||
-    t.includes("तपासणी") ||
-    t.includes("जांच") ||
-    t.includes("तयारी") ||
-    t.includes("instructions")
+    has("confirm", "yes", "haan", "han", "hanji", "visit", "ok", "okay") ||
+    has("हो", "हां", "हाँ", "होय", "येणार", "येतो", "आएंगे", "आऊंगी", "आऊंगा")
+  ) {
+    return "confirm";
+  }
+  if (
+    has("scan", "test", "info", "prep", "instructions") ||
+    has("सोनोग्राफी", "तपासणी", "जांच", "तयारी")
   ) {
     return "info";
   }
-
   return "fallback";
 }
 
@@ -144,11 +121,14 @@ export async function handleIncomingWhatsAppMessage({
   patientId,
   messageText,
   preferredLang,
+  clientRequestId,
 }: {
   phone?: string;
   patientId?: string;
   messageText: string;
   preferredLang?: SupportedLanguage;
+  /** Deterministic id per incoming message so a Meta redelivery cannot log twice. */
+  clientRequestId?: string;
 }): Promise<BotProcessResult> {
   const { createAdminClient } = await import("@/lib/supabase/admin");
   const admin = createAdminClient();
@@ -167,10 +147,11 @@ export async function handleIncomingWhatsAppMessage({
   if (patientId) {
     patientQuery = patientQuery.eq("id", patientId);
   } else if (phone) {
-    // patients.phone is stored as typed (not normalized), so anchor on the last 10 digits.
+    // phone_digits is the last 10 digits of patients.phone, so formatting ("+91-98765 43210") does not matter.
     const last10 = phone.replace(/\D/g, "").slice(-10);
     if (last10.length < 10) return unknownSender("Invalid phone number");
-    patientQuery = patientQuery.ilike("phone", `%${last10}`);
+    // phone_digits is not in the generated Database types yet.
+    patientQuery = patientQuery.eq("phone_digits" as "phone", last10);
   } else {
     return {
       success: false,
@@ -182,19 +163,35 @@ export async function handleIncomingWhatsAppMessage({
     };
   }
 
-  const { data: patients, error: patientErr } = await patientQuery.limit(2);
+  const { data: patients, error: patientErr } = await patientQuery.order("created_at", { ascending: false }).limit(10);
   if (patientErr || !patients || patients.length === 0) {
     return unknownSender(patientErr?.message || "Patient not found");
   }
-  if (!patientId && patients.length > 1) {
-    // Same number on several records (maybe different clinics): never guess.
-    console.warn("[whatsappBot] ambiguous sender phone matched multiple patients; ignoring message");
+  if (new Set(patients.map((p) => p.clinic_id)).size > 1) {
+    // Same number in several clinics: never guess.
+    console.warn("[whatsappBot] sender phone matched patients in different clinics; ignoring message");
     return unknownSender("Patient not found");
   }
 
-  const patient = patients[0];
+  // A mother with several pregnancies has several rows: newest active one, else newest.
+  const patient = patients.find((p) => p.status === "active") ?? patients[0];
   const lang = preferredLang || detectLanguage(messageText, "en");
   const intent = detectIntent(messageText);
+
+  /** Null when saved; an empty-reply result when it was a redelivery (already logged) or failed. */
+  const logFailure = (err: { code?: string; message?: string; details?: string | null } | null): BotProcessResult | null => {
+    if (!err) return null;
+    const duplicate = isDuplicateRequest(err, clientRequestId);
+    if (!duplicate) console.error("[whatsappBot] contact_log insert failed:", err.message);
+    return {
+      success: duplicate,
+      replyText: "",
+      actionTaken: "fallback",
+      patientId: patient.id,
+      patientName: patient.name,
+      ...(duplicate ? {} : { error: "Could not record the reply" }),
+    };
+  };
 
   // Get clinic info for context
   const { data: clinic } = await admin.from("clinics").select("name, phone").eq("id", patient.clinic_id).single();
@@ -202,13 +199,16 @@ export async function handleIncomingWhatsAppMessage({
 
   if (intent === "confirm") {
     // Patient confirmed visit -> update contact_log with will_visit
-    await admin.from("contact_log").insert({
+    const { error: logErr } = await admin.from("contact_log").insert({
       patient_id: patient.id,
       clinic_id: patient.clinic_id,
       channel: "whatsapp",
       outcome: "will_visit",
       notes: `Automated WhatsApp Bot: Patient replied "${messageText.trim()}". Confirmed upcoming visit.`,
+      client_request_id: clientRequestId,
     });
+    const failed = logFailure(logErr);
+    if (failed) return failed;
 
     let reply = "";
     if (lang === "mr") {
@@ -240,13 +240,16 @@ export async function handleIncomingWhatsAppMessage({
 
   if (intent === "reschedule") {
     // Patient requested callback / reschedule -> update contact_log with reached
-    await admin.from("contact_log").insert({
+    const { error: logErr } = await admin.from("contact_log").insert({
       patient_id: patient.id,
       clinic_id: patient.clinic_id,
       channel: "whatsapp",
       outcome: "reached",
       notes: `Automated WhatsApp Bot: Patient replied "${messageText.trim()}". Requested callback to reschedule.`,
+      client_request_id: clientRequestId,
     });
+    const failed = logFailure(logErr);
+    if (failed) return failed;
 
     let reply = "";
     if (lang === "mr") {
