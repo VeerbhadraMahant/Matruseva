@@ -8,7 +8,7 @@ import { getT } from "@/lib/i18n/server";
 import { todayInClinicTimezone, toISODate } from "@/lib/today";
 import { parseLocalDate } from "@/lib/format";
 import { patientFlags, vitalsFlags, sortFlags, localizeFlags } from "@/lib/clinical";
-import { getPatientObstetricData } from "@/lib/obstetricReportData";
+import { getPatientObstetricData, demoVisitsToRecords } from "@/lib/obstetricReportData";
 import { OnePagePatientReport } from "@/components/OnePagePatientReport";
 import type { Database } from "@/lib/supabase/types";
 import type { CareEventStatus, FollowUpRisk } from "@/lib/supabase/enums";
@@ -43,24 +43,7 @@ export default async function PatientReportPage({ params }: { params: Promise<{ 
     if (!demo) notFound();
     patient = demo.patient as unknown as PatientRecord;
     careEvents = demo.careEvents as CareEventRecord[];
-    visits = demo.visits.map((v) => ({
-      id: v.id,
-      patient_id: v.patient_id,
-      clinic_id: "00000000-0000-0000-0000-000000000002",
-      visit_date: v.visit_date,
-      bp_sys: v.bp_sys,
-      bp_dia: v.bp_dia,
-      hb: v.hb,
-      fhr: v.fhr,
-      weight: v.weight,
-      fundal_height: v.fundal_height,
-      ga_weeks: null,
-      notes: v.notes,
-      next_visit_date: v.next_visit_date,
-      created_at: v.created_at,
-      created_by: null,
-      client_request_id: null,
-    }));
+    visits = demoVisitsToRecords(demo.visits);
     riskValue = (demo.risk?.risk as FollowUpRisk) ?? "on_track";
   } else {
     const [pRes, ceRes, vRes, rRes] = await Promise.all([
@@ -125,7 +108,8 @@ export default async function PatientReportPage({ params }: { params: Promise<{ 
     patient.gravida ?? 1,
     patient.para ?? 0,
     patient.rh_negative,
-    patientQuestionnaire
+    patientQuestionnaire,
+    isDemo
   );
 
   const formattedVisits = visits.map((v, idx) => {
@@ -176,8 +160,7 @@ export default async function PatientReportPage({ params }: { params: Promise<{ 
         para: patient.para,
         risk: riskValue,
         clinicName: me.clinicName,
-        ashaName: "Rekha Patil",
-        ashaPhone: "9820199999",
+        ...(isDemo ? { ashaName: "Rekha Patil", ashaPhone: "9820199999" } : {}),
       }}
       pastHistory={pastHistory}
       familyHistory={familyHistory}

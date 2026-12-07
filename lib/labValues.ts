@@ -42,7 +42,7 @@ const AMBIGUOUS_NOTE = "Could not tell the result from the reference range - che
 function readResult(text: string, re: RegExp): { value: number | null; shown: string } | null {
   const m = re.exec(text);
   if (!m) return null;
-  const line = text.slice(m.index + m[0].length).split("\n")[0].replace(/^[\s:=-]+/, "");
+  const line = text.slice(m.index + m[0].length).split("\n")[0].replace(/\|/g, " ").replace(/^[\s:=-]+/, "").replace(/^\([A-Za-z][^)]*\)\s*/, "");
   const ranges: string[] = [];
   const marked = line.replace(RANGE, (r) => (ranges.push(r), " @R "));
   const nums: string[] = [];

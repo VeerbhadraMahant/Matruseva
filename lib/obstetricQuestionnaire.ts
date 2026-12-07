@@ -174,7 +174,7 @@ export function questionnaireToObstetricReport(
     pastMiscarriages: miscarriages,
     pastStillbirths: stillbirths,
     pastLowBirthWeight: q.pastBirthWeight === "low",
-    interPregnancyMonths: q.interpregnancyInterval === "<18m" ? 12 : q.interpregnancyInterval === "18m-5y" ? 36 : 60,
+    interPregnancyMonths: q.interpregnancyInterval === "<18m" ? 12 : q.interpregnancyInterval === "18m-5y" ? 36 : q.interpregnancyInterval === ">5y" ? 60 : null,
     notes: pastNotes,
   };
 
@@ -182,7 +182,7 @@ export function questionnaireToObstetricReport(
     familyPreEclampsia: family.includes("preeclampsia"),
     familyDiabetes: family.includes("diabetes"),
     familyTwins: family.includes("twins"),
-    familyGeneticAnomalies: family.includes("anemia") || family.includes("genetic"),
+    familyGeneticAnomalies: family.includes("genetic"),
     familyHypertension: family.includes("hypertension") || family.includes("preeclampsia"),
     notes:
       family.length === 0 || family.includes("none")

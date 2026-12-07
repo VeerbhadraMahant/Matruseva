@@ -1,11 +1,13 @@
 import { questionnaireToObstetricReport } from "@/lib/obstetricQuestionnaire";
+import type { DemoVisitRecord } from "@/lib/demo-data";
+import type { Database } from "@/lib/supabase/types";
 /**
  * Obstetric Clinical History & Diagnostic Sonography Reports
  * Standardized for Indian Antenatal Care (PMSMA, FOGSI, WHO guidelines).
  */
 
 export interface PastObstetricHistory {
-  previousDeliveryMode: "NVD" | "LSCS" | "Assisted (Forceps/Vacuum)" | "None (Primi)";
+  previousDeliveryMode: "NVD" | "LSCS" | "Assisted (Forceps/Vacuum)" | "None (Primi)" | "—";
   pastPreEclampsia: boolean;
   pastGDM: boolean;
   pastPPH: boolean;
@@ -445,20 +447,42 @@ export function getPatientObstetricData(
   gravida = 1,
   para = 0,
   rhNegative = false,
-  questionnaire?: import("@/lib/obstetricQuestionnaire").ObstetricQuestionnaireData | null
+  questionnaire?: import("@/lib/obstetricQuestionnaire").ObstetricQuestionnaireData | null,
+  isDemo = false
 ): PatientObstetricDataResult {
-  const baseData = DEMO_OBSTETRIC_RECORDS[patientId] || generateDefaultObstetricData(patientId, patientName, gravida, para, rhNegative);
-
-  if (questionnaire) {
+  if (isDemo) {
+    const baseData = DEMO_OBSTETRIC_RECORDS[patientId] || generateDefaultObstetricData(patientId, patientName, gravida, para, rhNegative);
+    if (!questionnaire) return baseData;
     const { pastHistory, familyHistory } = questionnaireToObstetricReport(questionnaire, gravida, para);
-    return {
-      pastHistory,
-      familyHistory,
-      scans: baseData.scans,
-    };
+    return { pastHistory, familyHistory, scans: baseData.scans };
   }
 
-  return baseData;
+  // Live patients: only recorded data. No scans or labs are stored here, so none are shown.
+  if (questionnaire) {
+    const { pastHistory, familyHistory } = questionnaireToObstetricReport(questionnaire, gravida, para);
+    return { pastHistory, familyHistory, scans: [] };
+  }
+  return {
+    pastHistory: {
+      previousDeliveryMode: gravida <= 1 && para === 0 ? "None (Primi)" : "—",
+      pastPreEclampsia: false,
+      pastGDM: false,
+      pastPPH: false,
+      pastMiscarriages: 0,
+      pastStillbirths: 0,
+      pastLowBirthWeight: false,
+      notes: "",
+    },
+    familyHistory: {
+      familyPreEclampsia: false,
+      familyDiabetes: false,
+      familyTwins: false,
+      familyGeneticAnomalies: false,
+      familyHypertension: false,
+      notes: "",
+    },
+    scans: [],
+  };
 }
 
 function generateDefaultObstetricData(
@@ -548,4 +572,26 @@ function generateDefaultObstetricData(
   ];
 
   return { pastHistory, familyHistory, scans };
+}
+
+/** Demo visits shaped like `visits` table rows, for pages that share live-data rendering. */
+export function demoVisitsToRecords(visits: DemoVisitRecord[]): Database["public"]["Tables"]["visits"]["Row"][] {
+  return visits.map((v) => ({
+    id: v.id,
+    patient_id: v.patient_id,
+    clinic_id: "00000000-0000-0000-0000-000000000002",
+    visit_date: v.visit_date,
+    bp_sys: v.bp_sys,
+    bp_dia: v.bp_dia,
+    hb: v.hb,
+    fhr: v.fhr,
+    weight: v.weight,
+    fundal_height: v.fundal_height,
+    ga_weeks: null,
+    notes: v.notes,
+    next_visit_date: v.next_visit_date,
+    created_at: v.created_at,
+    created_by: null,
+    client_request_id: null,
+  }));
 }
