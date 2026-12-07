@@ -160,6 +160,20 @@ describe("handleIncomingWhatsAppMessage", () => {
     warn.mockRestore();
   });
 
+  it("does not act when the phone matches different women in the same clinic", async () => {
+    const { insert } = mockAdmin([
+      { id: "a", name: "A", clinic_id: "c1", person_id: "p1", status: "active" },
+      { id: "b", name: "B", clinic_id: "c1", person_id: "p2", status: "active" },
+    ]);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const handle = await load();
+    const res = await handle({ phone: "9876543210", messageText: "1" });
+    expect(res.success).toBe(false);
+    expect(res.patientId).toBe("");
+    expect(insert).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   it("matches digits only, whatever the sender formatting", async () => {
     const { q } = mockAdmin([{ id: "a", name: "A", clinic_id: "c1", status: "active" }]);
     const handle = await load();

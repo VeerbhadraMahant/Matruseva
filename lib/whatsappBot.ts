@@ -143,7 +143,7 @@ export async function handleIncomingWhatsAppMessage({
   });
 
   // Find patient by ID or by phone
-  let patientQuery = admin.from("patients").select("id, name, clinic_id, phone, status");
+  let patientQuery = admin.from("patients").select("id, name, clinic_id, person_id, phone, status");
   if (patientId) {
     patientQuery = patientQuery.eq("id", patientId);
   } else if (phone) {
@@ -169,6 +169,12 @@ export async function handleIncomingWhatsAppMessage({
   if (new Set(patients.map((p) => p.clinic_id)).size > 1) {
     // Same number in several clinics: never guess.
     console.warn("[whatsappBot] sender phone matched patients in different clinics; ignoring message");
+    return unknownSender("Patient not found");
+  }
+
+  if (new Set(patients.map((p) => p.person_id)).size > 1) {
+    // Different women share this number (sisters, a husband's phone): never guess whose reply it is.
+    console.warn("[whatsappBot] sender phone matched different people in one clinic; ignoring message");
     return unknownSender("Patient not found");
   }
 
