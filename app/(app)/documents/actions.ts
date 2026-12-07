@@ -5,6 +5,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getT } from "@/lib/i18n/server";
+import { todayInClinicTimezone, toISODate } from "@/lib/today";
 import {
   addDemoDocument,
   assignDemoDocument,
@@ -13,10 +14,9 @@ import {
   getDemoStore,
   updateDemoDocumentOcr,
 } from "@/lib/demo-data";
+import type { ActionResult } from "@/app/(app)/patients/[id]/actions";
 
-export interface ActionResult {
-  error: string | null;
-}
+export type { ActionResult };
 
 const assignSchema = (choosePatient: string) =>
   z.object({
@@ -92,7 +92,24 @@ export async function assignDocument(documentId: string, _prev: ActionResult, fo
 
   const supabase = await createClient();
 
-  const { error } = await supabase
+  // Complete the care event first, guarded like setCareEventCompletion, so a bad
+  // event leaves the document in the inbox and the request retryable.
+  if (careEventId) {
+    const { data: completed, error: careEventError } = await supabase
+      .from("care_events")
+      .update({ completed_at: new Date().toISOString(), document_id: documentId })
+      .eq("id", careEventId)
+      .eq("patient_id", patientId)
+      .eq("clinic_id", me.clinicId)
+      .is("completed_at", null)
+      .is("skipped_reason", null)
+      .lte("due_from", toISODate(todayInClinicTimezone()))
+      .select("id")
+      .maybeSingle();
+    if (careEventError || !completed) return { error: careEventError?.message ?? t("documents.error.invalid") };
+  }
+
+  const { data: moved, error } = await supabase
     .from("documents")
     .update({
       patient_id: patientId,
@@ -100,16 +117,16 @@ export async function assignDocument(documentId: string, _prev: ActionResult, fo
       doc_date: docDate || null,
       care_event_id: careEventId || null,
     })
-    .eq("id", documentId);
+    .eq("id", documentId)
+    .select("id");
 
-  if (error) return { error: error.message };
-
-  if (careEventId) {
-    const { error: careEventError } = await supabase
-      .from("care_events")
-      .update({ completed_at: new Date().toISOString(), document_id: documentId })
-      .eq("id", careEventId);
-    if (careEventError) return { error: careEventError.message };
+  if (error || !moved?.length) {
+    // Undo the completion so the event is not left done with no document.
+    if (careEventId) {
+      await supabase.from("care_events").update({ completed_at: null, document_id: null })
+        .eq("id", careEventId).eq("document_id", documentId);
+    }
+    return { error: error?.message ?? t("documents.error.notFound") };
   }
 
   revalidatePath("/documents");
@@ -160,7 +177,7 @@ export async function getOpenCareEvents(patientId: string) {
     .from("care_event_status")
     .select("id, name, status")
     .eq("patient_id", patientId)
-    .neq("status", "done")
+    .in("status", ["due", "overdue"])
     .order("due_from");
 
   return (data ?? []).filter((ce): ce is typeof ce & { id: string } => ce.id !== null);
