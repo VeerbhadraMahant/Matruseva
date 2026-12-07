@@ -12,6 +12,7 @@ import { parseLocalDate } from "@/lib/format";
 import { patientFlags, vitalsFlags, sortFlags, localizeFlags } from "@/lib/clinical";
 import { getPatientObstetricData } from "@/lib/obstetricReportData";
 import { OnePagePatientReport } from "@/components/OnePagePatientReport";
+import { readPatientHistory } from "@/lib/patientHistory";
 import type { Database } from "@/lib/supabase/types";
 import type { CareEventStatus, FollowUpRisk } from "@/lib/supabase/enums";
 
@@ -66,27 +67,17 @@ export default async function PatientReportPage({ params }: { params: Promise<{ 
     }));
     riskValue = (demo.risk?.risk as FollowUpRisk) ?? null;
   } else if (supabase) {
-    const [pRes, ceRes, vRes, rRes] = await Promise.all([
+    const [pRes, history, rRes] = await Promise.all([
       supabase.from("patients").select("*").eq("id", id).maybeSingle(),
-      supabase
-        .from("care_event_status")
-        .select("id, name, kind, due_from, due_to, completed_at, skipped_reason, status")
-        .eq("patient_id", id)
-        .order("due_from"),
-      supabase
-        .from("visits")
-        .select("*")
-        .eq("patient_id", id)
-        .order("visit_date", { ascending: false })
-        .order("created_at", { ascending: false }),
+      readPatientHistory(supabase, id),
       supabase.from("patient_followup_risk").select("risk").eq("patient_id", id).maybeSingle(),
     ]);
 
     if (!pRes.error && !pRes.data) notFound();
-    if (clinicalReadUnavailable([pRes, ceRes, vRes, rRes], rRes.data?.risk)) return <ClinicalUnavailable href={`/patients/${id}/report`} />;
+    if (!history.data || clinicalReadUnavailable([pRes, rRes], rRes.data?.risk)) return <ClinicalUnavailable href={`/patients/${id}/report`} />;
     patient = pRes.data as PatientRecord | null;
-    careEvents = (ceRes.data ?? []) as CareEventRecord[];
-    visits = (vRes.data ?? []) as VisitRecord[];
+    careEvents = history.data.careEvents as CareEventRecord[];
+    visits = history.data.visits;
     riskValue = (rRes.data?.risk as FollowUpRisk) ?? null;
   }
 

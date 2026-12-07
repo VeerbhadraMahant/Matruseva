@@ -20,6 +20,7 @@ vi.mock("@/lib/supabase/server", () => ({
         select: () => query,
         eq: () => query,
         order: () => query,
+        limit: () => query,
         maybeSingle: () => query,
       });
       return query;

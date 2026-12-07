@@ -141,6 +141,16 @@ test("signup, patient care, nutrition approval, document filing and follow-up us
   };
   const nutrition = await openNutrition();
   await expect(nutrition.getByText(/Hemoglobin: Not recorded/)).toBeVisible();
+  for (const [language, missingHb] of [
+    ["hi", /हीमोग्लोबिन उपलब्ध नहीं है/],
+    ["mr", /हिमोग्लोबिन नोंदलेले नाही/],
+  ] as const) {
+    await nutrition.getByLabel("Draft language").selectOption(language);
+    await nutrition.getByRole("button", { name: "Generate draft" }).click();
+    await expect(nutrition.getByLabel("Editable plan")).toHaveValue(missingHb);
+    await expect(nutrition.getByRole("button", { name: "Confirm & save plan" })).toBeDisabled();
+  }
+  await nutrition.getByLabel("Draft language").selectOption("en");
   await nutrition.getByRole("button", { name: "Generate draft" }).click();
   await expect(nutrition.getByLabel("Editable plan")).toHaveValue(/hemoglobin not provided/i);
   const planText = "Synthetic clinician-reviewed nutrition draft for browser verification.";
@@ -218,6 +228,8 @@ test("signup, patient care, nutrition approval, document filing and follow-up us
   await page.goto("/patients");
   const patientRow = page.getByRole("row", { name: new RegExp(PATIENT_NAME) });
   await expect(patientRow.getByText(`${count} overdue`, { exact: true })).toBeVisible();
+  await page.goto(`/patients/${patientId}`);
+  await expect(page.getByText(`${count} overdue`, { exact: true })).toBeVisible();
 
   const postpartumName = `E2E Postnatal Patient ${RUN_ID}`;
   const { data: postpartum, error: postpartumError } = await admin.from("patients").insert({

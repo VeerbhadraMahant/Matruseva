@@ -38,6 +38,7 @@ import type { CareEventStatus, ContactOutcome, FollowUpRisk } from "@/lib/supaba
 import { getDemoPatientDetail } from "@/lib/demo-data";
 import { getPatientPostnatal } from "@/lib/postnatalData";
 import { PostnatalPanel } from "@/components/postnatal/PostnatalPanel";
+import { readPatientHistory } from "@/lib/patientHistory";
 
 const STATUS_TONE: Record<CareEventStatus, Tone> = {
   done: "ok",
@@ -149,19 +150,9 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
     contacts = demo.contacts as ContactRecord[];
     risk = demo.risk as RiskRecord;
   } else if (supabase) {
-    const [pRes, ceRes, vRes, dRes, cRes, rRes] = await Promise.all([
+    const [pRes, history, dRes, cRes, rRes] = await Promise.all([
       supabase.from("patients").select("*").eq("id", id).maybeSingle(),
-      supabase
-        .from("care_event_status")
-        .select("id, name, kind, due_from, due_to, completed_at, skipped_reason, status")
-        .eq("patient_id", id)
-        .order("due_from"),
-      supabase
-        .from("visits")
-        .select("*")
-        .eq("patient_id", id)
-        .order("visit_date", { ascending: false })
-        .order("created_at", { ascending: false }),
+      readPatientHistory(supabase, id),
       supabase
         .from("documents")
         .select("id, doc_type, doc_date, storage_path, ocr_text, ocr_pages, ocr_reviewed_at, created_at")
@@ -176,10 +167,10 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
       supabase.from("patient_followup_risk").select("risk, next_visit_date").eq("patient_id", id).maybeSingle(),
     ]);
     if (!pRes.error && !pRes.data) notFound();
-    if (clinicalReadUnavailable([pRes, ceRes, vRes, dRes, cRes, rRes], rRes.data?.risk)) return <ClinicalUnavailable href={`/patients/${id}`} />;
+    if (!history.data || clinicalReadUnavailable([pRes, dRes, cRes, rRes], rRes.data?.risk)) return <ClinicalUnavailable href={`/patients/${id}`} />;
     patient = pRes.data as PatientRecord | null;
-    careEvents = (ceRes.data ?? []) as CareEventRecord[];
-    visits = (vRes.data ?? []) as VisitRecord[];
+    careEvents = history.data.careEvents as CareEventRecord[];
+    visits = history.data.visits;
     documents = (dRes.data ?? []) as DocRecord[];
     contacts = (cRes.data ?? []) as ContactRecord[];
     risk = rRes.data as RiskRecord | null;
