@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
+import { useSpeechPlayback } from "@/components/useSpeechPlayback";
 import {
   SpeakerHigh,
   Play,
@@ -41,14 +42,9 @@ export function VoiceCounselorModal({
   const locale = useLocale();
   const [lang, setLang] = useState<CounselingLanguage>("hi");
   const [customNote, setCustomNote] = useState("");
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
   const [speechRate, setSpeechRate] = useState<number>(0.92); // Slightly slower, calm cadence
   const [copied, setCopied] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
 
-  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Signed public listen link for the selected language (fetched from the server;
   // the message omits the link until it is ready, never falls back to a login-only URL).
@@ -86,125 +82,13 @@ export function VoiceCounselorModal({
     return Math.max(15, Math.round(wordCount / (2.2 * speechRate)));
   }, [counseling.speechText, speechRate]);
 
-  // Clean up speech synthesis when unmounting or switching languages
-  const stopSpeech = () => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-    setIsPlaying(false);
-    setIsPaused(false);
-    setCurrentTime(0);
-  };
-
-  useEffect(() => {
-    return () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-      }
-    };
-  }, []);
-
-  // Find best regional voice
-  const findRegionalVoice = (langCode: CounselingLanguage): SpeechSynthesisVoice | null => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
-    const voices = window.speechSynthesis.getVoices();
-    if (!voices || voices.length === 0) return null;
-
-    const langTags: Record<CounselingLanguage, string[]> = {
-      hi: ["hi-IN", "hi_IN", "hi", "hin"],
-      mr: ["mr-IN", "mr_IN", "mr", "mar", "hi-IN"], // Fallback to Indian voice if Marathi not installed
-      gu: ["gu-IN", "gu_IN", "gu", "guj", "hi-IN"], // Fallback to Indian voice if Gujarati not installed
-      en: ["en-IN", "en_IN", "en-GB", "en-US", "en"],
-    };
-
-    const targetTags = langTags[langCode];
-    for (const tag of targetTags) {
-      const match = voices.find((v) => v.lang.toLowerCase().replace(/_/g, "-").startsWith(tag.toLowerCase()));
-      if (match) return match;
-    }
-
-    return voices.find((v) => v.lang.startsWith("en")) || voices[0] || null;
-  };
-
-  const handlePlayPause = () => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      alert(t("patientDetail.counselor.ttsUnsupported"));
-      return;
-    }
-
-    if (isPlaying && !isPaused) {
-      window.speechSynthesis.pause();
-      setIsPaused(true);
-      if (timerRef.current) clearInterval(timerRef.current);
-      return;
-    }
-
-    if (isPaused) {
-      window.speechSynthesis.resume();
-      setIsPaused(false);
-      startTimer();
-      return;
-    }
-
-    // Start fresh speech
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(counseling.speechText);
-    utteranceRef.current = utterance;
-
-    const voice = findRegionalVoice(lang);
-    if (voice) {
-      utterance.voice = voice;
-      utterance.lang = voice.lang;
-    } else {
-      const defaultLangs: Record<CounselingLanguage, string> = {
-        hi: "hi-IN",
-        mr: "mr-IN",
-        gu: "gu-IN",
-        en: "en-IN",
-      };
-      utterance.lang = defaultLangs[lang];
-    }
-
-    utterance.rate = speechRate;
-    utterance.pitch = 1.0;
-
-    utterance.onstart = () => {
-      setIsPlaying(true);
-      setIsPaused(false);
-      setCurrentTime(0);
-      startTimer();
-    };
-
-    utterance.onend = () => {
-      stopSpeech();
-    };
-
-    utterance.onerror = (e) => {
-      console.warn("Speech synthesis error or canceled:", e);
-      stopSpeech();
-    };
-
-    window.speechSynthesis.speak(utterance);
-  };
-
-  const startTimer = () => {
-    if (timerRef.current) clearInterval(timerRef.current);
-    timerRef.current = setInterval(() => {
-      setCurrentTime((prev) => {
-        if (prev >= estimatedDuration) {
-          return estimatedDuration;
-        }
-        return prev + 1;
-      });
-    }, 1000);
-  };
+  const { isPlaying, isPaused, currentTime, togglePlay: handlePlayPause, stop: stopSpeech } = useSpeechPlayback({
+    text: counseling.speechText,
+    lang,
+    rate: speechRate,
+    estimatedDuration,
+    unsupportedMessage: t("patientDetail.counselor.ttsUnsupported"),
+  });
 
   const handleCopy = async () => {
     if (!linkReady) return;

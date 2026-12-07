@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState } from "react";
+import { useSpeechPlayback } from "@/components/useSpeechPlayback";
 import { useT } from "@/lib/i18n/provider";
 import Link from "next/link";
 import {
@@ -127,13 +128,7 @@ export function MotherAudioPlayer({
 }: MotherAudioPlayerProps) {
   const t = useT();
   const [lang, setLang] = useState<CounselingLanguage>(initialLang);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
   const [speechRate, setSpeechRate] = useState(0.9);
-
-  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   const counseling = generateCounseling(patientData, lang);
   const ui = CHROME[lang];
@@ -143,112 +138,14 @@ export function MotherAudioPlayer({
     Math.round(counseling.speechText.split(/\s+/).length / (2.2 * speechRate))
   );
 
-  const stopSpeech = () => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-    setIsPlaying(false);
-    setIsPaused(false);
-    setCurrentTime(0);
-  };
+  const { isPlaying, isPaused, currentTime, togglePlay, stop: stopSpeech } = useSpeechPlayback({
+    text: counseling.speechText,
+    lang,
+    rate: speechRate,
+    estimatedDuration,
+    unsupportedMessage: ui.ttsUnsupported,
+  });
 
-  useEffect(() => {
-    return () => {
-      stopSpeech();
-    };
-  }, []);
-
-  const findVoice = (code: CounselingLanguage): SpeechSynthesisVoice | null => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
-    const voices = window.speechSynthesis.getVoices();
-    if (!voices || voices.length === 0) return null;
-
-    const tags: Record<CounselingLanguage, string[]> = {
-      hi: ["hi-IN", "hi_IN", "hi"],
-      mr: ["mr-IN", "mr_IN", "mr", "hi-IN"],
-      gu: ["gu-IN", "gu_IN", "gu", "hi-IN"],
-      en: ["en-IN", "en_IN", "en-GB", "en-US", "en"],
-    };
-
-    for (const tag of tags[code]) {
-      const match = voices.find((v) => v.lang.toLowerCase().replace(/_/g, "-").startsWith(tag.toLowerCase()));
-      if (match) return match;
-    }
-    return voices[0] || null;
-  };
-
-  const handlePlayPause = () => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      alert(ui.ttsUnsupported);
-      return;
-    }
-
-    if (isPlaying && !isPaused) {
-      window.speechSynthesis.pause();
-      setIsPaused(true);
-      if (timerRef.current) clearInterval(timerRef.current);
-      return;
-    }
-
-    if (isPaused) {
-      window.speechSynthesis.resume();
-      setIsPaused(false);
-      startTimer();
-      return;
-    }
-
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(counseling.speechText);
-    utteranceRef.current = utterance;
-
-    const voice = findVoice(lang);
-    if (voice) {
-      utterance.voice = voice;
-      utterance.lang = voice.lang;
-    } else {
-      const defaultLangs: Record<CounselingLanguage, string> = {
-        hi: "hi-IN",
-        mr: "mr-IN",
-        gu: "gu-IN",
-        en: "en-IN",
-      };
-      utterance.lang = defaultLangs[lang];
-    }
-
-    utterance.rate = speechRate;
-    utterance.pitch = 1.0;
-
-    utterance.onstart = () => {
-      setIsPlaying(true);
-      setIsPaused(false);
-      setCurrentTime(0);
-      startTimer();
-    };
-
-    utterance.onend = () => {
-      stopSpeech();
-    };
-
-    utterance.onerror = () => {
-      stopSpeech();
-    };
-
-    window.speechSynthesis.speak(utterance);
-  };
-
-  const startTimer = () => {
-    if (timerRef.current) clearInterval(timerRef.current);
-    timerRef.current = setInterval(() => {
-      setCurrentTime((prev) => {
-        if (prev >= estimatedDuration) return estimatedDuration;
-        return prev + 1;
-      });
-    }, 1000);
-  };
 
   const formatTimer = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -320,7 +217,7 @@ export function MotherAudioPlayer({
           <div className="flex justify-center items-center">
             <button
               type="button"
-              onClick={handlePlayPause}
+              onClick={togglePlay}
               className={`flex h-20 w-20 items-center justify-center rounded-full text-white shadow-xl transition-transform active:scale-90 cursor-pointer ${
                 isPlaying && !isPaused
                   ? "bg-amber-600 hover:bg-amber-700"
