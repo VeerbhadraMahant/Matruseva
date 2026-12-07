@@ -17,6 +17,7 @@ const eslintConfig = defineConfig([
     "test-results/**",
     "playwright-report/**",
     "coverage/**",
+    "public/ocr-assets/**",
     // Serwist-generated service worker files:
     "public/sw.js",
     "public/sw.js.map",

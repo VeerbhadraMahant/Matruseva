@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "ocr:assets": "node scripts/prepare-ocr-assets.mjs",
     "db:validate": "node scripts/validate-sql.mjs",
     "db:seed": "node scripts/seed.mjs",
     "smoke:keys": "node scripts/smoke-keys.mjs"
