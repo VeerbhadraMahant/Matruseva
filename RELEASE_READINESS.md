@@ -16,7 +16,7 @@
 - [ ] Obtain obstetric clinician approval of outputs and protocols, clinic acceptance, and privacy/release owner sign-off before real-patient use.
 - [ ] Publish locally verified batches through the requested two-repository workflow. Record the primary main SHAs and Bhadra PR URLs here.
 
-See the [QA verification](QA_VERIFICATION.md), [follow-up source audit](docs/qa-closure-audit.md), [audit findings](AUDIT_REPORT.md), [database procedures](DATABASE_MIGRATION_GUIDE.md), and [doctor testing](DOCTOR_TESTING_GUIDE.md).
+See the [synthetic market-testing guide](docs/market-testing.md), [QA verification](QA_VERIFICATION.md), [follow-up source audit](docs/qa-closure-audit.md), [audit findings](AUDIT_REPORT.md), [database procedures](DATABASE_MIGRATION_GUIDE.md), and [doctor testing](DOCTOR_TESTING_GUIDE.md).
 
 ## Delivery constraints
 
