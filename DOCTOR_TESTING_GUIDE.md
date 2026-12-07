@@ -13,4 +13,6 @@ Use the isolated synthetic environment. Ask participating clinicians to compare 
 
 Clinicians should approve the actual protocols, draft wording, and translations before accepting clinical use. Obtain clinic release-owner and privacy review through the normal approval process. Send only synthetic identifiers and test evidence when reporting defects.
 
-The current local model evaluation omitted an expected vital from each of two synthetic speech trials. Use manual entry for supervised clinical acceptance. Evaluate the optional speech workflow separately with synthetic audio before enabling it in a clinic.
+Local speech trials produced wrong contact digits or missing readings in the Hindi–English consultation. Use manual entry for supervised clinical acceptance. Evaluate the optional speech workflow separately with synthetic audio before enabling it in a clinic.
+
+For nutrition sign-off, record the build, draft language, synthetic measurements and restrictions, the approved wording and the clinician's name and decision. Review Hindi, Marathi and English with someone fluent in each language. Record missing inputs, model fallback and doctor approval as separate cases.

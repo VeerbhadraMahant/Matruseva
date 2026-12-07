@@ -102,3 +102,14 @@ The follow-up branch is `qa/launch-audit-closure-20261207`, based on `2416cd0`. 
 The production build, standalone TypeScript check and ESLint exited successfully. Vitest passed 554 tests in 44 suites. The SQL validator passed all 23 migrations, and the npm dependency audit reported zero vulnerabilities. The SQL integrity regression ran on disposable Supabase after applying migration `20261207000700_fix_redating_late_booking_cutoff.sql`.
 
 The sibling `qa-evidence` directory contains `closure-verified-final-*.log`, `closure-audit-final-*.log`, `closure-cap-baseline.log`, `closure-release-consult.log`, `closure-database-regression.log`, and `closure-membership-smoke.log`.
+
+## Verification after the synthetic market preview
+
+- The source inventory covered 363 paths and reported zero syntax diagnostics on 288 source files. The focused manual findings and remaining review are in the [follow-up audit](docs/qa-closure-audit.md).
+- The previous build showed 997 overdue items on the patient chart for a synthetic case with 1,001. The rebuilt chart and the clinic list each showed all 1,001. The printable report uses the same paged history loader. Report tests still block printing on a failed clinical read.
+- The new postnatal fixture failed against the previous schema and passed with migration 24. Both SQL integrity fixtures ran and rolled back successfully on the disposable stack.
+- The local clinic browser test generated Hindi, Marathi and English general nutrition drafts with unknown hemoglobin. A doctor reviewed the English draft, and the app retained the confirmed content and provenance after reloading. Clinical review of the content and translations remains open.
+- Targeted tests verified chart access before recording uploads, job expiry, and handling of partial phone numbers. The full suite passed 560 tests across 45 files. TypeScript, ESLint, webpack and all 24 migration syntax checks passed. The production dependency audit reported zero vulnerabilities.
+- Production Chromium passed all 61 demo cases and the separate local Supabase and real short dictation tests. The Hindi–English consultation remained open. Whisper base misread the synthetic phone number, and the larger model did not produce a transcript within the browser test window. The hash-verified large-v3-turbo Q5 model also changed contact digits or omitted readings in direct trials. The tested fixture and reading assertions are retained in Playwright. [Model source](https://huggingface.co/ggerganov/whisper.cpp/blob/98aa99a/ggml-large-v3-turbo-q5_0.bin)
+
+Runtime evidence is in the sibling `qa-evidence` directory under `recheck-*.log`, `recheck-source-inventory.md`, and `postnatal-integrity-*.log`. Tests used synthetic records and loopback services.

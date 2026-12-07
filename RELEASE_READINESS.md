@@ -7,7 +7,7 @@
 - [x] Verify both remote main branches at audited baseline 86588a8c9c88acfafbeefb70585aac1531760699. Preserve the original local checkout.
 - [x] Verify and apply the cumulative 96-file patch. Review QA evidence separately from the launch instructions.
 - [x] Record results for the clean Node 22 dependency install, lint, type checking, unit tests, SQL parser, dependency audits, and webpack production build.
-- [x] Apply all 23 migrations and run role and document regressions on disposable Supabase. Exercise Auth, REST/RPC, private Storage, and signed URL expiry. The earlier 22-migration candidate also passed full database restore and synthetic object recovery.
+- [x] Apply all 24 migrations and run role, document and postnatal link regressions on disposable Supabase. Exercise Auth, REST/RPC, private Storage, and signed URL expiry. The earlier 22-migration candidate also passed full database restore and synthetic object recovery.
 - [x] Verify local GLM-OCR, English/Hindi/Marathi browser OCR, and mixed-PDF page coverage. The synthetic Llama 3.1 strict JSON test passed.
 - [x] Exercise the production-browser demo suite and the separate local Supabase signup-to-follow-up workflow. Inspect the synthetic A4 summary and multipage dossier.
 - [ ] Qualify the release-configured LLM and multilingual consultation workflow. Short vitals dictation passed the synthetic acceptance test with local Whisper base. The Hindi–English consultation still changed readings or identifiers across model trials. Use manual entry for supervised acceptance.

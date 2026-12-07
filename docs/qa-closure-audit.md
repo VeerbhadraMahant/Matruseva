@@ -19,3 +19,14 @@ The follow-up starts from candidate `2416cd0`. The generated inventory in the si
 The deployment's access-token lifetime, existing signed-link expiration, operational log access, device policy and configured integrations need release-owner review. Supabase refresh-token revocation and expiry of already-issued access tokens are distinct controls. [Supabase sign-out documentation](https://supabase.com/docs/guides/auth/signout)
 
 Remaining coverage includes manual review of the other list queries and baseline feature paths, representative clinical handwriting and multilingual speech, clinical and privacy approval, and the production hosting configuration. The independent review of parent candidate `2416cd0` has no verdict.
+
+## Review after the synthetic market preview
+
+| Area | Finding and evidence |
+| --- | --- |
+| Chart and printable history | The previous production build failed the chart assertion for 1,001 overdue items after the clinic worklist correctly showed that total. The chart and report now read the same paged history, preserve date order and withhold clinical output when a page fails. |
+| Postnatal patient links | A signed-in synthetic doctor could insert a vaccination with the wrong newborn on the previous schema. Migration 24 requires the newborn, patient and clinic to agree. It protects the patient and newborn associations during edits. Both SQL integrity fixtures passed on disposable Supabase. |
+| Recording privacy | Upload and completion now confirm current chart access. A missing signing secret refuses a new job. The job expires after six hours even without new requests, and a late transcription cannot be written into the expired job. A model replay dropped a phone digit. Labeled partial numbers are now redacted without obscuring unrelated measurements. |
+| Inference | Hash-verified Whisper large-v3-turbo Q5 preserved the synthetic fixture's BP, Hb and FHR in one direct run. It inserted a phone digit and emitted text in an unsupported writing system. A second configuration dropped a digit and omitted readings. The transcript acceptance gate remains open. [Model source](https://huggingface.co/ggerganov/whisper.cpp/blob/98aa99a/ggml-large-v3-turbo-q5_0.bin) |
+
+The automated inventory covered 363 paths and reported zero syntax diagnostics across 288 source files. The independent run on the previous candidate has no verdict. Remaining manual review and production approval stay open.
