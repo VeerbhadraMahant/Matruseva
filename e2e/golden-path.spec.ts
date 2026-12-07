@@ -47,6 +47,8 @@ test.afterAll(async () => {
       const { error } = await admin.storage.from("documents").remove(docs.map((doc) => doc.storage_path));
       expect(error).toBeNull();
     }
+    const { error: planError } = await admin.from("nutrition_plans").delete().eq("clinic_id", clinicId);
+    expect(planError).toBeNull();
     const { error } = await admin.from("clinics").delete().eq("id", clinicId);
     expect(error).toBeNull();
   }
@@ -58,7 +60,7 @@ test.afterAll(async () => {
   }
 });
 
-test("signup -> onboarding -> patient with late-booking schedule -> document capture/OCR/search -> assign completes item -> at-risk surfaces on /today and /calls", async ({
+test("signup, patient care, nutrition approval, document filing and follow-up use the local clinic", async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -89,9 +91,24 @@ test("signup -> onboarding -> patient with late-booking schedule -> document cap
   lmp.setDate(lmp.getDate() - 14 * 7);
   await page.fill("input[name=name]", PATIENT_NAME);
   await page.fill("input[name=lmp]", lmp.toISOString().slice(0, 10));
+  await page.locator("#gravida").fill("2");
+  await page.locator("#para").fill("0");
   await page.getByRole("button", { name: "Register & generate schedule" }).click();
   await page.waitForURL(/\/patients\/[0-9a-f-]+$/);
   patientId = page.url().split("/patients/")[1];
+
+  await page.getByText("More", { exact: true }).click();
+  await page.getByRole("button", { name: "Edit patient & dating", exact: true }).click();
+  const edit = page.getByRole("dialog", { name: "Edit patient & pregnancy dating" });
+  await expect(edit.locator("#gravida")).toHaveValue("2");
+  await expect(edit.locator("#para")).toHaveValue("0");
+  await expect(edit.locator("#lmp")).toHaveAttribute("max", /^\d{4}-\d{2}-\d{2}$/);
+  await edit.locator("#gravida").fill("");
+  await edit.getByRole("button", { name: "Save & recalculate" }).click();
+  await expect(edit).toBeHidden();
+  const edited = await admin.from("patients").select("gravida, para").eq("id", patientId).single();
+  expect(edited.error).toBeNull();
+  expect(edited.data).toEqual({ gravida: null, para: 0 });
 
   const bookingRow = page.getByRole("row", { name: /Booking visit \+ labs/i });
   await expect(bookingRow.getByText("Missed")).toBeVisible();
@@ -115,6 +132,35 @@ test("signup -> onboarding -> patient with late-booking schedule -> document cap
   await page.locator("#nextVisitDate").fill(isoDaysAgo(10));
   await page.getByRole("button", { name: "Save visit", exact: true }).click();
   await expect(page.getByRole("row", { name: /118\/76/ })).toBeVisible();
+
+  const openNutrition = async () => {
+    const button = page.getByRole("button", { name: "Nutrition & diet plan", exact: true });
+    if (!(await button.isVisible())) await page.getByText("More", { exact: true }).click();
+    await button.click();
+    return page.getByRole("dialog", { name: "Personalised nutrition and anaemia plan" });
+  };
+  const nutrition = await openNutrition();
+  await expect(nutrition.getByText(/Hemoglobin: Not recorded/)).toBeVisible();
+  await nutrition.getByRole("button", { name: "Generate draft" }).click();
+  await expect(nutrition.getByLabel("Editable plan")).toHaveValue(/hemoglobin not provided/i);
+  const planText = "Synthetic clinician-reviewed nutrition draft for browser verification.";
+  await nutrition.getByLabel("Editable plan").fill(planText);
+  const savePlan = nutrition.getByRole("button", { name: "Confirm & save plan" });
+  await expect(savePlan).toBeDisabled();
+  await nutrition.getByRole("checkbox", { name: /I am the treating doctor/ }).check();
+  await savePlan.click();
+  await expect(nutrition.getByText("Clinician-reviewed plan saved.")).toBeVisible();
+  const { data: plan, error: planError } = await admin.from("nutrition_plans")
+    .select("hb, plan, source, reviewed_by").eq("patient_id", patientId).single();
+  expect(planError).toBeNull();
+  const doctor = await admin.from("profiles").select("id").eq("clinic_id", clinicId).eq("role", "doctor").single();
+  expect(doctor.error).toBeNull();
+  expect(plan).toMatchObject({ hb: null, plan: planText, source: "general", reviewed_by: doctor.data?.id });
+  await page.goto(`/patients/${patientId}`);
+  const reopenedNutrition = await openNutrition();
+  await reopenedNutrition.getByRole("button", { name: "Load latest saved plan" }).click();
+  await expect(reopenedNutrition.getByLabel("Editable plan")).toHaveValue(planText);
+  await expect(reopenedNutrition.getByText("Clinician-reviewed plan", { exact: true })).toBeVisible();
 
   // --- Document capture: inject a synthetic canvas image with known text
   // (no fixture asset needed), verify OCR recognizes it and it's searchable. ---
@@ -151,6 +197,48 @@ test("signup -> onboarding -> patient with late-booking schedule -> document cap
   await callRow.getByRole("combobox", { name: "Outcome" }).selectOption("no_answer");
   await callRow.getByRole("button", { name: "Log", exact: true }).click();
   await expect(callRow.getByText("No answer", { exact: true }).and(callRow.locator("span"))).toBeVisible();
+
+  // Exercise the actual PostgREST row cap on the worklist read.
+  const dueDate = isoDaysAgo(2);
+  const { error: bulkEventError } = await admin.from("care_events").insert(
+    Array.from({ length: 1001 }, (_, index) => ({
+      patient_id: patientId,
+      clinic_id: clinicId,
+      name: `Synthetic overdue item ${index + 1}`,
+      kind: "test",
+      due_from: dueDate,
+      due_to: dueDate,
+    })),
+  );
+  expect(bulkEventError).toBeNull();
+  const { count, error: countError } = await admin.from("care_event_status").select("id", { count: "exact", head: true })
+    .eq("patient_id", patientId).eq("status", "overdue");
+  expect(countError).toBeNull();
+  expect(count).toBeGreaterThan(1000);
+  await page.goto("/patients");
+  const patientRow = page.getByRole("row", { name: new RegExp(PATIENT_NAME) });
+  await expect(patientRow.getByText(`${count} overdue`, { exact: true })).toBeVisible();
+
+  const postpartumName = `E2E Postnatal Patient ${RUN_ID}`;
+  const { data: postpartum, error: postpartumError } = await admin.from("patients").insert({
+    clinic_id: clinicId,
+    name: postpartumName,
+    status: "delivered",
+    pregnancy_status: "delivered",
+    delivery_date: dueDate,
+    delivery_mode: "NVD",
+  }).select("id").single();
+  expect(postpartumError).toBeNull();
+  const { error: newbornError } = await admin.from("newborns").insert({
+    patient_id: postpartum?.id, clinic_id: clinicId, birth_date: dueDate, birth_order: 1, birth_weight_kg: 3,
+  });
+  expect(newbornError).toBeNull();
+  const { error: postnatalVisitError } = await admin.from("postnatal_visits").insert({
+    patient_id: postpartum?.id, clinic_id: clinicId, code: "PNC_D3", due_from: dueDate, due_to: isoDaysAgo(0),
+  });
+  expect(postnatalVisitError).toBeNull();
+  await page.goto("/today");
+  await expect(page.getByRole("region", { name: "Postnatal follow-up" }).getByRole("link", { name: new RegExp(postpartumName) })).toBeVisible();
 });
 
 function isoDaysAgo(days: number): string {
