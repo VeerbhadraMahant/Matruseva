@@ -1,7 +1,7 @@
 "use client";
 
 import type { EditPatientData } from "@/components/EditPatientModal";
-import { useState, useMemo, useEffect, useRef, useActionState } from "react";
+import { useState, useMemo, useEffect, useRef, useActionState, useTransition } from "react";
 import { NotePencil, X, Calendar, Sparkle, WarningCircle } from "@phosphor-icons/react";
 import { buttonSecondary } from "@/components/ui";
 import { updatePatient, type ActionResult } from "@/app/(app)/patients/[id]/actions";
@@ -44,6 +44,13 @@ export function EditPatientModal({
   const t = useT();
   const [state, formAction, isPending] = useActionState(withSuccessToast(updatePatient.bind(null, patient.id), t("patients.edit.toast")), initialState);
   const prevPendingRef = useRef(false);
+  const [, startSubmit] = useTransition();
+  // Submit via onSubmit: React resets uncontrolled fields after an action-prop submit even on error, wiping edits.
+  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    startSubmit(() => formAction(fd));
+  };
 
   const [lmp, setLmp] = useState(patient.lmp || "");
   const [edd, setEdd] = useState(patient.edd || "");
@@ -121,7 +128,7 @@ export function EditPatientModal({
 
         {/* Form Body */}
         <form
-          action={formAction}
+          onSubmit={onSubmit}
           className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5 sm:px-6"
         >
           {state.error && (
@@ -378,7 +385,7 @@ export function EditPatientModal({
             <button type="button" onClick={onClose} className={buttonSecondary}>
               {t("patients.edit.cancel")}
             </button>
-            <SubmitButton>
+            <SubmitButton pending={isPending}>
               {t("patients.edit.save")}
             </SubmitButton>
           </div>

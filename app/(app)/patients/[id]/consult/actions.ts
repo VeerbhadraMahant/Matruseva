@@ -63,7 +63,13 @@ export async function startConsultation(patientId: string): Promise<{ token: str
 export async function finishConsultation(token: string): Promise<{ error: string | null }> {
   try {
     const { job } = await authorize(token);
-    await startJob(job.jobId);
+    try {
+      await startJob(job.jobId);
+    } catch (e) {
+      // Retry-safe: a lost response may mean the job already started, so a running or finished job is success.
+      const state = await getJobStatus(job.jobId).then((s) => s.job_state, () => null);
+      if (state !== "Pending" && state !== "Running" && state !== "Completed") throw e;
+    }
     return { error: null };
   } catch (e) {
     return { error: message(e) };

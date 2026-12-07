@@ -48,17 +48,30 @@ export function MessageTemplatesForm({ templates, readOnly = false }: { template
   const [activeLang, setActiveLang] = useState<SupportedLanguage>(
     templates.default_lang ?? "en"
   );
-  const [state, formAction] = useActionState(withSuccessToast(updateMessageTemplates, t("settings.templates.toast")), initialState);
+  const [state, formAction, isPending] = useActionState(withSuccessToast(updateMessageTemplates, t("settings.templates.toast")), initialState);
   const [isResetting, startResetTransition] = useTransition();
+  const [, startSubmit] = useTransition();
+  // Submit via onSubmit: React resets uncontrolled fields after an action-prop submit even on error.
+  // Every language's textareas stay mounted (inactive ones hidden), and the action saves one language per call,
+  // so send the active language plus any other language whose text was edited.
+  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const area = (code: string, name: string) => form.elements.namedItem(`template-${code}-${name}`) as HTMLTextAreaElement;
+    const edited = (code: string) => FIELDS.some((f) => area(code, f.name).value !== area(code, f.name).defaultValue);
+    const batches = SUPPORTED_LANGUAGES.filter((l) => l.code === activeLang || edited(l.code)).map((l) => {
+      const fd = new FormData();
+      fd.set("lang", l.code);
+      fd.set("defaultLang", (form.elements.namedItem("defaultLang") as HTMLSelectElement).value);
+      FIELDS.forEach((f) => fd.set(f.name, area(l.code, f.name).value));
+      return fd;
+    });
+    startSubmit(() => batches.forEach((fd) => formAction(fd)));
+  };
   const [resetNotice, setResetNotice] = useState<string | null>(null);
 
-  // Extract templates for active language, falling back to legacy flat fields for 'en'
-  const langOverrides: ReasonTemplates =
-    (templates[activeLang] as ReasonTemplates | undefined) ??
-    (activeLang === "en" ? (templates as ReasonTemplates) : {});
-
   return (
-    <form action={formAction} className="space-y-4">
+    <form onSubmit={onSubmit} className="space-y-4">
       {/* Clinical Lead Review & Certification Status */}
       <div className="rounded-xl border border-[#128C7E]/40 bg-[#E7F8EE]/60 p-3 text-[12px]">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -163,18 +176,20 @@ export function MessageTemplatesForm({ templates, readOnly = false }: { template
         </div>
       </div>
 
-      <input type="hidden" name="lang" value={activeLang} />
-
-      {/* Template Fields for Active Language */}
-      <div className="space-y-3.5 pt-1">
+      {/* Template fields: every language stays mounted so edits survive tab switches */}
+      {SUPPORTED_LANGUAGES.map(({ code: lang }) => (
+      <div key={lang} hidden={lang !== activeLang} className="space-y-3.5 pt-1">
         {FIELDS.map((field) => {
+          // Fall back to legacy flat fields for 'en'
+          const langOverrides: ReasonTemplates =
+            (templates[lang] as ReasonTemplates | undefined) ?? (lang === "en" ? (templates as ReasonTemplates) : {});
           const customVal = langOverrides[field.name] ?? "";
-          const defaultVal = DEFAULT_TEMPLATES[activeLang][field.name];
+          const defaultVal = DEFAULT_TEMPLATES[lang][field.name];
 
           return (
-            <div key={`${activeLang}-${field.name}`}>
+            <div key={field.name}>
               <div className="flex items-baseline justify-between mb-1">
-                <label htmlFor={`template-${activeLang}-${field.name}`} className={labelClass}>
+                <label htmlFor={`template-${lang}-${field.name}`} className={labelClass}>
                   {t(field.labelKey)}
                 </label>
                 <span className="text-[11px] text-[var(--color-charcoal)]">
@@ -183,7 +198,7 @@ export function MessageTemplatesForm({ templates, readOnly = false }: { template
               </div>
               <textarea
                 readOnly={readOnly}
-                id={`template-${activeLang}-${field.name}`}
+                id={`template-${lang}-${field.name}`}
                 name={field.name}
                 rows={2}
                 defaultValue={readOnly ? customVal || defaultVal : customVal}
@@ -197,11 +212,12 @@ export function MessageTemplatesForm({ templates, readOnly = false }: { template
           );
         })}
       </div>
+      ))}
 
       {state.error && <p className="text-[13px] text-[var(--color-overdue)]">{state.error}</p>}
 
       <div className="pt-2">
-        {!readOnly && <SubmitButton>{t("settings.templates.save", { language: t(LANG_NAME_KEY[activeLang]) })}</SubmitButton>}
+        {!readOnly && <SubmitButton pending={isPending}>{t("settings.templates.save", { language: t(LANG_NAME_KEY[activeLang]) })}</SubmitButton>}
       </div>
     </form>
   );

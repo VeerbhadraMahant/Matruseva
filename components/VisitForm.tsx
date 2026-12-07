@@ -1,14 +1,15 @@
 "use client";
 
-import { useState, useActionState } from "react";
+import { useState, useActionState, useTransition } from "react";
 import type { ActionResult } from "@/app/(app)/patients/[id]/actions";
 import { saveVisitAction } from "@/components/offlineActions";
 import { SubmitButton } from "@/components/SubmitButton";
 import { VoiceScribeModal } from "@/components/VoiceScribeModal";
 import type { ParsedVitals } from "@/lib/voiceScribe";
-import { Microphone, ShieldWarning, Warning, Heartbeat } from "@phosphor-icons/react";
+import { Microphone, Warning } from "@phosphor-icons/react";
 import { buttonSecondary } from "@/components/ui";
 import { useT } from "@/lib/i18n/provider";
+import { bpFlag, hbFlag, fhrFlag, flagLabel } from "@/lib/clinical";
 import { toISODate, todayInClinicTimezone } from "@/lib/today";
 
 const initialState: ActionResult = { error: null };
@@ -18,7 +19,8 @@ const labelClass = "mb-1 block text-[11px] font-semibold text-[var(--color-charc
 
 export function VisitForm({ patientId }: { patientId: string }) {
   const t = useT();
-  const [state, formAction] = useActionState(saveVisitAction(patientId), initialState);
+  const [state, formAction, isPending] = useActionState(saveVisitAction(patientId), initialState);
+  const [, startSubmit] = useTransition();
   const [isVoiceOpen, setIsVoiceOpen] = useState(false);
 
   // Controlled values for live CDSS protocol evaluation and voice auto-fill
@@ -31,6 +33,30 @@ export function VisitForm({ patientId }: { patientId: string }) {
   const [fundalHeight, setFundalHeight] = useState<string>("");
   const [nextVisitDate, setNextVisitDate] = useState<string>("");
   const [notes, setNotes] = useState<string>("");
+
+  // A new result with no error means the visit was saved (or queued): clear the form so Save cannot create a duplicate.
+  const [seenState, setSeenState] = useState(state);
+  if (state !== seenState) {
+    setSeenState(state);
+    if (state.error === null) {
+      setVisitDate(toISODate(todayInClinicTimezone()));
+      setBpSys("");
+      setBpDia("");
+      setWeight("");
+      setHb("");
+      setFhr("");
+      setFundalHeight("");
+      setNextVisitDate("");
+      setNotes("");
+    }
+  }
+
+  // Submit via onSubmit: React resets uncontrolled fields after an action-prop submit even on error.
+  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    startSubmit(() => formAction(fd));
+  };
 
   const handleApplyVoiceVitals = (v: ParsedVitals) => {
     if (v.bpSys) setBpSys(String(v.bpSys));
@@ -46,15 +72,9 @@ export function VisitForm({ patientId }: { patientId: string }) {
     }
   };
 
-  const sysNum = Number(bpSys);
-  const diaNum = Number(bpDia);
-  const hbNum = Number(hb);
-  const fhrNum = Number(fhr);
-
-  const isSevereHTN = sysNum >= 160 || diaNum >= 110;
-  const isGestationalHTN = (sysNum >= 140 || diaNum >= 90) && !isSevereHTN;
-  const isSevereAnemia = hbNum > 0 && hbNum < 7.0;
-  const isAbnormalFHR = fhrNum > 0 && (fhrNum < 110 || fhrNum > 160);
+  const bpAlert = bpFlag(bpSys ? parseInt(bpSys, 10) : null, bpDia ? parseInt(bpDia, 10) : null);
+  const hbAlert = hbFlag(hb ? parseFloat(hb) : null);
+  const fhrAlert = fhrFlag(fhr ? parseInt(fhr, 10) : null);
 
   return (
     <div className="space-y-3">
@@ -90,57 +110,23 @@ export function VisitForm({ patientId }: { patientId: string }) {
         onApplyVitals={handleApplyVoiceVitals}
       />
 
-      {/* Clinical Decision Support (CDSS) Dynamic Alert Banners */}
-      {(isSevereHTN || isGestationalHTN || isSevereAnemia || isAbnormalFHR) && (
-        <div className="space-y-1.5 animate-in fade-in duration-150">
-          {isSevereHTN && (
-            <div className="flex items-start gap-2 rounded-[var(--radius-cards)] border border-[var(--color-overdue)]/40 bg-[var(--color-overdue-surface)] p-2.5 text-[11px] text-[var(--color-foreground)]">
-              <ShieldWarning size={16} weight="fill" className="shrink-0 text-[var(--color-overdue)] mt-0.5" />
-              <div>
-                <strong className="font-bold uppercase tracking-wider block text-[var(--color-overdue)]">
-                  {t("visits.cdss.severeHtnTitle", { sys: sysNum, dia: diaNum })}
-                </strong>
-                {t("visits.cdss.severeHtnBody")}
-              </div>
-            </div>
-          )}
-
-          {isGestationalHTN && (
-            <div className="flex items-start gap-2 rounded-[var(--radius-cards)] border border-[var(--color-due)]/40 bg-[var(--color-due-surface)] p-2.5 text-[11px] text-[var(--color-foreground)]">
-              <Warning size={15} weight="fill" className="shrink-0 text-[var(--color-due)] mt-0.5" />
-              <div>
-                <strong className="font-bold block text-[var(--color-due)]">{t("visits.cdss.gHtnTitle", { sys: sysNum, dia: diaNum })}</strong>
-                {t("visits.cdss.gHtnBody")}
-              </div>
-            </div>
-          )}
-
-          {isSevereAnemia && (
-            <div className="flex items-start gap-2 rounded-[var(--radius-cards)] border border-[var(--color-overdue)]/40 bg-[var(--color-overdue-surface)] p-2.5 text-[11px] text-[var(--color-foreground)]">
-              <ShieldWarning size={16} weight="fill" className="shrink-0 text-[var(--color-overdue)] mt-0.5" />
-              <div>
-                <strong className="font-bold uppercase tracking-wider block text-[var(--color-overdue)]">
-                  {t("visits.cdss.severeAnaemiaTitle", { hb: hbNum })}
-                </strong>
-                {t("visits.cdss.severeAnaemiaBody")}
-              </div>
-            </div>
-          )}
-
-          {isAbnormalFHR && (
-            <div className="flex items-start gap-2 rounded-[var(--radius-cards)] border border-[var(--color-due)]/40 bg-[var(--color-due-surface)] p-2.5 text-[11px] text-[var(--color-foreground)]">
-              <Heartbeat size={16} weight="fill" className="shrink-0 text-[var(--color-due)] mt-0.5" />
-              <div>
-                <strong className="font-bold block text-[var(--color-due)]">{t("visits.cdss.fhrTitle", { fhr: fhrNum })}</strong>
-                {t("visits.cdss.fhrBody")}
-              </div>
-            </div>
-          )}
+      {/* Clinical alerts: same rules and wording as the split-screen workspace */}
+      {(bpAlert || hbAlert || fhrAlert) && (
+        <div className="rounded-xl space-y-1 border border-[var(--color-overdue)] bg-[var(--color-overdue-surface)] p-2.5 text-[12px]">
+          <div className="flex items-center gap-1.5 font-semibold text-[var(--color-overdue)]">
+            <Warning size={15} weight="fill" />
+            {t("visits.split.abnormal")}
+          </div>
+          <ul className="list-inside list-disc space-y-0.5 text-[var(--color-foreground)]">
+            {bpAlert && <li>{flagLabel(bpAlert, t)} ({bpSys}/{bpDia} mmHg)</li>}
+            {hbAlert && <li>{flagLabel(hbAlert, t)} ({hb} g/dL)</li>}
+            {fhrAlert && <li>{flagLabel(fhrAlert, t)} ({fhr} bpm)</li>}
+          </ul>
         </div>
       )}
 
       {/* Main Form */}
-      <form action={formAction} className="grid grid-cols-2 gap-x-2 gap-y-3 sm:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-4" noValidate>
+      <form onSubmit={onSubmit} className="grid grid-cols-2 gap-x-2 gap-y-3 sm:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-4" noValidate>
         <div>
           <label htmlFor="visitDate" className={labelClass}>
             {t("visits.form.visitDate")}
@@ -270,7 +256,7 @@ export function VisitForm({ patientId }: { patientId: string }) {
         )}
 
         <div className="col-span-2 sm:col-span-4 xl:col-span-2 2xl:col-span-4">
-          <SubmitButton>{t("visits.form.save")}</SubmitButton>
+          <SubmitButton pending={isPending}>{t("visits.form.save")}</SubmitButton>
         </div>
       </form>
     </div>

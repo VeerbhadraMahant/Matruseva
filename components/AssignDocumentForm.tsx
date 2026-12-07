@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { useFormStatus } from "react-dom";
 import { assignDocument, searchPatientsForAssign, getOpenCareEvents, type ActionResult } from "@/app/(app)/documents/actions";
 import { withSuccessToast } from "@/components/Toaster";
 import { useT } from "@/lib/i18n/provider";
@@ -11,8 +10,7 @@ const initialState: ActionResult = { error: null };
 const inputClass =
   "min-h-10 rounded-[var(--radius-buttons)] border border-[var(--color-border-strong)] bg-[var(--color-background)] px-2 py-1.5 text-sm focus:border-[var(--color-primary)]";
 
-function SaveButton() {
-  const { pending } = useFormStatus();
+function SaveButton({ pending }: { pending: boolean }) {
   const t = useT();
   return (
     <button
@@ -28,8 +26,14 @@ function SaveButton() {
 export function AssignDocumentForm({ documentId }: { documentId: string }) {
   const t = useT();
   const action = assignDocument.bind(null, documentId);
-  const [state, formAction] = useActionState(withSuccessToast(action, t("documents.assign.toast")), initialState);
+  const [state, formAction, isPending] = useActionState(withSuccessToast(action, t("documents.assign.toast")), initialState);
   const [, startTransition] = useTransition();
+  // Submit via onSubmit: React resets uncontrolled fields after an action-prop submit even on error.
+  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    startTransition(() => formAction(fd));
+  };
 
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<{ id: string; name: string; phone: string | null }[]>([]);
@@ -60,7 +64,7 @@ export function AssignDocumentForm({ documentId }: { documentId: string }) {
   }
 
   return (
-    <form action={formAction} className="space-y-2 border-t border-[var(--color-border)] pt-3">
+    <form onSubmit={onSubmit} className="space-y-2 border-t border-[var(--color-border)] pt-3">
       <div className="relative">
         <input
           type="text"
@@ -112,7 +116,7 @@ export function AssignDocumentForm({ documentId }: { documentId: string }) {
 
       {state.error && <p className="text-sm text-[var(--color-overdue)]">{state.error}</p>}
 
-      <SaveButton />
+      <SaveButton pending={isPending} />
     </form>
   );
 }

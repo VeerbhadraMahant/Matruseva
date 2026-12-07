@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useActionState, useEffect } from "react";
+import { useState, useActionState, useEffect, useRef, useTransition } from "react";
 import { toISODate, todayInClinicTimezone } from "@/lib/today";
 import {
   X,
@@ -82,7 +82,35 @@ export function SplitScreenVisitWorkspace({
   const [fhr, setFhr] = useState<string>("");
   const [notes, setNotes] = useState<string>("");
 
-  const [state, formAction] = useActionState(saveVisitAction(patientId), initialState);
+  const [state, formAction, isPending] = useActionState(saveVisitAction(patientId), initialState);
+  const [, startSubmit] = useTransition();
+
+  // A new result with no error means the visit was saved (or queued): clear the controlled fields and close.
+  // Closing unmounts the form, so the uncontrolled fields restart from their defaults on reopen.
+  const [seenState, setSeenState] = useState(state);
+  if (state !== seenState) {
+    setSeenState(state);
+    if (state.error === null) {
+      setBpSys("");
+      setBpDia("");
+      setHb("");
+      setFhr("");
+      setNotes("");
+    }
+  }
+  const closedFor = useRef(state);
+  useEffect(() => {
+    if (state === closedFor.current) return;
+    closedFor.current = state;
+    if (state.error === null) onClose();
+  }, [state, onClose]);
+
+  // Submit via onSubmit: React resets uncontrolled fields after an action-prop submit even on error.
+  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    startSubmit(() => formAction(fd));
+  };
 
   // Handle ESC key to close
   useEffect(() => {
@@ -345,7 +373,7 @@ export function SplitScreenVisitWorkspace({
             </div>
           )}
 
-          <form action={formAction} className="space-y-4" noValidate>
+          <form onSubmit={onSubmit} className="space-y-4" noValidate>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div>
                 <label htmlFor="splitVisitDate" className={labelClass}>
@@ -500,7 +528,7 @@ export function SplitScreenVisitWorkspace({
               >
                 {t("common.cancel")}
               </button>
-              <SubmitButton>{t("visits.split.save")}</SubmitButton>
+              <SubmitButton pending={isPending}>{t("visits.split.save")}</SubmitButton>
             </div>
           </form>
         </div>
