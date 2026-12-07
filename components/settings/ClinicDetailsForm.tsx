@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useTransition } from "react";
 import { updateClinicDetails, type ActionResult } from "@/app/(app)/settings/actions";
 import { SubmitButton } from "@/components/SubmitButton";
 import { withSuccessToast } from "@/components/Toaster";
@@ -13,10 +13,17 @@ const labelClass = "mb-1 block text-xs font-medium text-[var(--color-charcoal)]"
 
 export function ClinicDetailsForm({ name, city, phone }: { name: string; city: string | null; phone: string | null }) {
   const t = useT();
-  const [state, formAction] = useActionState(withSuccessToast(updateClinicDetails, t("settings.clinic.toast")), initialState);
+  const [state, formAction, isPending] = useActionState(withSuccessToast(updateClinicDetails, t("settings.clinic.toast")), initialState);
+  const [, startSubmit] = useTransition();
+  // Submit via onSubmit: React resets uncontrolled fields after an action-prop submit even on error.
+  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    startSubmit(() => formAction(fd));
+  };
 
   return (
-    <form action={formAction} className="grid gap-3 sm:grid-cols-3">
+    <form onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-3">
       <div>
         <label htmlFor="name" className={labelClass}>
           {t("settings.clinic.name")}
@@ -37,7 +44,7 @@ export function ClinicDetailsForm({ name, city, phone }: { name: string; city: s
       </div>
       {state.error && <p className="sm:col-span-3 text-sm text-[var(--color-overdue)]">{state.error}</p>}
       <div className="sm:col-span-3">
-        <SubmitButton>{t("settings.clinic.save")}</SubmitButton>
+        <SubmitButton pending={isPending}>{t("settings.clinic.save")}</SubmitButton>
       </div>
     </form>
   );
