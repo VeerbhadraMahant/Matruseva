@@ -4,7 +4,9 @@
  * callers control the clock (tests, Asia/Kolkata "today" from the app).
  */
 
+import { z } from "zod";
 import type { Translator } from "@/lib/i18n/translate-client";
+import { todayInClinicTimezone, toISODate } from "@/lib/today";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FULL_TERM_DAYS = 280; // 40 weeks, Naegele's rule
@@ -66,4 +68,25 @@ export function trimester(ga: GestationalAge): Trimester {
 /** Convert a fractional-week schedule offset (e.g. 13.85 = 13w6d) into a calendar date from LMP. */
 export function dateAtWeek(lmp: Date, weeks: number): Date {
   return addDays(lmp, Math.round(weeks * 7));
+}
+
+/** Shared LMP rule for create and edit: valid date, not in the future (IST), at most 44 completed weeks old. */
+export function lmpField(t: Translator, todayIso = toISODate(todayInClinicTimezone())) {
+  const [y, m, d] = todayIso.split("-").map(Number);
+  const oldestIso = toISODate(addDays(new Date(y, m - 1, d), -(44 * 7 + 6)));
+  return z.iso.date(t("patients.error.lmpInvalid"))
+    .refine((v) => v <= todayIso, { message: t("patients.error.lmpFuture") })
+    .refine((v) => v >= oldestIso, { message: t("patients.new.lmpTooOld") });
+}
+
+/** Visit date fields that break the rules: visit not after today (IST), next visit not before the visit. */
+export function invalidVisitDateFields(
+  v: { visitDate?: string; nextVisitDate?: string },
+  todayIso: string,
+): ("visitDate" | "nextVisitDate")[] {
+  const visit = v.visitDate || todayIso;
+  const bad: ("visitDate" | "nextVisitDate")[] = [];
+  if (visit > todayIso) bad.push("visitDate");
+  if (v.nextVisitDate && v.nextVisitDate < visit) bad.push("nextVisitDate");
+  return bad;
 }

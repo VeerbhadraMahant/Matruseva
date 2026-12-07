@@ -9,7 +9,7 @@ import { getCurrentUser, isDemoActive } from "@/lib/auth";
 import { generateSchedule, type ScheduleTemplateItem } from "@/lib/schedule";
 import { todayInClinicTimezone, toISODate } from "@/lib/today";
 import { normalizeIndianPhone } from "@/lib/whatsapp";
-import { eddFromLmp } from "@/lib/pregnancy";
+import { eddFromLmp, lmpField } from "@/lib/pregnancy";
 import { addDemoPatient, getDemoStore } from "@/lib/demo-data";
 import type { CareEventKind } from "@/lib/supabase/enums";
 import { parseQuestionnaireForm } from "@/lib/obstetricQuestionnaire";
@@ -46,10 +46,7 @@ function makePatientSchema(t: Translator) {
     .string()
     .optional()
     .transform((v) => v === "on" || v === "true"),
-  lmp: z.iso.date(t("patients.error.lmpInvalid")).refine((val) => {
-    const today = toISODate(todayInClinicTimezone());
-    return val <= today;
-  }, { message: t("patients.error.lmpFuture") }),
+  lmp: lmpField(t),
   });
 }
 

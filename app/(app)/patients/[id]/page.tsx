@@ -517,13 +517,15 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
           </div>
         )}
 
-        <div id="record-visit" className="scroll-mt-20" tabIndex={-1}>
-          <Panel title={t("patientDetail.panel.recordVisit")}>
-            <div className="p-4 pt-1">
-              <VisitForm patientId={id} />
-            </div>
-          </Panel>
-        </div>
+        {!isClosed && (
+          <div id="record-visit" className="scroll-mt-20" tabIndex={-1}>
+            <Panel title={t("patientDetail.panel.recordVisit")}>
+              <div className="p-4 pt-1">
+                <VisitForm patientId={id} />
+              </div>
+            </Panel>
+          </div>
+        )}
 
         {lmp && ga && (
           <Panel title={t("patientDetail.panel.timeline")}>
