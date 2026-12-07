@@ -5,7 +5,7 @@ import { demoSignIn, PATIENT } from "./helpers/demo";
 /**
  * Documents pipeline in demo mode (needs DEMO_MODE=1; data lives in the local demo store, not Supabase).
  * fixtures/lab-report.png is a typed lab slip: Hb 10.5 g/dL, BP 120/80 mmHg.
- * OCR runs for real (Sarvam if configured on the server, else local Tesseract), so allow time.
+ * OCR runs for real (local server OCR or locally provisioned Tesseract), so allow time.
  */
 
 const IMAGE = path.resolve(__dirname, "fixtures/lab-report.png");
@@ -17,7 +17,7 @@ async function uploadAndWait(page: Page) {
   const status = page.locator('ul[aria-live="polite"] li').first();
   await expect(status).toBeVisible();
   await expect(status).not.toContainText(/Uploading|Reading text/, { timeout: OCR_TIMEOUT });
-  await expect(status).toContainText(/Done|Saved\. Text could not be read|Failed/);
+  await expect(status).toContainText(/Extracted — doctor review required|Saved\. Text could not be read|Failed/);
   return status;
 }
 
@@ -37,13 +37,14 @@ test("inbox upload is read (never stuck on pending), shows values, and can be as
 
   await expect(inbox.locator("ul > li")).toHaveCount(inboxBefore + 1);
   const card = inbox.locator("ul > li").first(); // newest first
-  await expect(card).toContainText(/Text indexed|No text found/); // anything but "Reading…"
+  await expect(card).toContainText(/Extracted — unverified|No text found/); // anything but "Reading…"
   await expect(card).not.toContainText("Reading…");
 
   // Extracted values (scenario 4): tolerate OCR engine variance.
-  const ocrOk = await card.getByText("Text indexed").isVisible();
+  const ocrOk = await card.getByText("Extracted — unverified").isVisible();
   if (ocrOk) {
-    const values = card.locator("details");
+    await card.getByText(/Page 1 of 1 —/).click();
+    const values = card.locator("details").filter({ has: card.getByText("Extracted values - please verify", { exact: false }) }).last();
     if (await values.count()) {
       await values.locator("summary").click();
       await expect(values).toContainText("Extracted values - please verify");

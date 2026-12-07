@@ -1,21 +1,30 @@
 import { test, expect, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 function loadEnv() {
+  if (!existsSync(join(process.cwd(), ".env"))) return;
   const text = readFileSync(join(process.cwd(), ".env"), "utf8").replace(/\r\n/g, "\n");
   for (const line of text.split("\n")) {
     const match = line.match(/^([A-Z_]+)=(.*)$/);
     if (match) process.env[match[1]] ??= match[2].trim();
   }
 }
-test.skip(process.env.DEMO_MODE === "1", "The golden path writes to live Supabase and is excluded from demo runs.");
+test.skip(process.env.DEMO_MODE === "1", "The golden path requires the disposable local Supabase stack.");
 
 let admin: SupabaseClient;
 test.beforeAll(() => {
   loadEnv();
-  admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+  const url = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
+  const applicationUrl = new URL(process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000");
+  const loopbackHosts = ["localhost", "127.0.0.1", "[::1]"];
+  if (url.protocol !== "http:" || !loopbackHosts.includes(url.hostname)
+    || applicationUrl.protocol !== "http:" || !loopbackHosts.includes(applicationUrl.hostname)
+    || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    throw new Error("Golden-path tests require a loopback-only application and disposable Supabase project.");
+  }
+  admin = createClient(url.origin, process.env.SUPABASE_SERVICE_ROLE_KEY, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 });
@@ -88,25 +97,26 @@ test("signup -> onboarding -> patient with late-booking schedule -> document cap
   // --- Document capture: inject a synthetic canvas image with known text
   // (no fixture asset needed), verify OCR recognizes it and it's searchable. ---
   await page.goto("/documents");
+  await page.getByLabel(/I am authorized to process these clinical documents/).check();
   const ocrText = `MATRUSETU E2E ${RUN_ID}`;
   await injectTestImage(page, "input[type=file]", ocrText);
-  await expect(page.getByText("Done")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("Text found")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/Extracted — doctor review required/)).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText("Extracted — unverified")).toBeVisible({ timeout: 10_000 });
 
   await page.goto(`/documents?q=${encodeURIComponent(String(RUN_ID))}`);
-  await expect(page.getByText("Text found")).toBeVisible();
+  await expect(page.getByText("Extracted — unverified")).toBeVisible();
 
-  // --- Assign it to the patient and link it to the NT scan care event,
+  // --- Assign it to the patient and link it to the anomaly scan care event,
   // which should mark that event done. ---
   await page.fill('input[placeholder="Search patient by name…"]', PATIENT_NAME);
   await page.click(`button:has-text("${PATIENT_NAME}")`);
-  await page.selectOption("select[name=careEventId]", { label: "Complete: NT scan + double marker" });
+  await page.selectOption("select[name=careEventId]", { label: "Complete: Anomaly scan" });
   await page.click("button:has-text('Assign')");
   await expect(page.getByText("Assign", { exact: true })).toHaveCount(0); // form is gone once assigned
 
   await page.goto(`/patients/${patientId}`);
-  const ntScanRowAfter = page.locator("li", { hasText: "NT scan + double marker" });
-  await expect(ntScanRowAfter.getByText("Done")).toBeVisible();
+  const anomalyScanRowAfter = page.locator("li", { hasText: "Anomaly scan" });
+  await expect(anomalyScanRowAfter.getByText("Done")).toBeVisible();
 
   // --- Follow-up: this patient (stale next-visit date) should be "at risk"
   // on /today and appear in the /calls queue. ---

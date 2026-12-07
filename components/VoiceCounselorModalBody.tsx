@@ -23,7 +23,7 @@ import {
   type CounselingLanguage,
   type CounselingPatientData,
 } from "@/lib/voiceCounselor";
-import { whatsAppLink } from "@/lib/whatsapp";
+import { isPatientSharingEnabled, patientWhatsAppLink } from "@/lib/whatsapp";
 import { createListenLink } from "@/app/(app)/patients/[id]/actions";
 import { useLocale, useT } from "@/lib/i18n/provider";
 import { PatientDetailDialog } from "@/components/PatientDetailDialog";
@@ -54,7 +54,9 @@ export function VoiceCounselorModal({
   // the message omits the link until it is ready, never falls back to a login-only URL).
   const [listenLink, setListenLink] = useState<{ lang: CounselingLanguage; url: string | null } | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
+  const sharingEnabled = isPatientSharingEnabled();
   useEffect(() => {
+    if (!sharingEnabled) return;
     let cancelled = false;
     createListenLink(data.patientId, lang)
       .then((r) => {
@@ -70,7 +72,7 @@ export function VoiceCounselorModal({
     return () => {
       cancelled = true;
     };
-  }, [data.patientId, lang, t]);
+  }, [data.patientId, lang, sharingEnabled, t]);
   const linkReady = listenLink?.lang === lang;
   const audioListenUrl = linkReady ? listenLink.url : null;
 
@@ -114,7 +116,7 @@ export function VoiceCounselorModal({
   // Find best regional voice
   const findRegionalVoice = (langCode: CounselingLanguage): SpeechSynthesisVoice | null => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
-    const voices = window.speechSynthesis.getVoices();
+    const voices = window.speechSynthesis.getVoices().filter(v => v.localService);
     if (!voices || voices.length === 0) return null;
 
     const langTags: Record<CounselingLanguage, string[]> = {
@@ -130,7 +132,7 @@ export function VoiceCounselorModal({
       if (match) return match;
     }
 
-    return voices.find((v) => v.lang.startsWith("en")) || voices[0] || null;
+    return null;
   };
 
   const handlePlayPause = () => {
@@ -159,18 +161,9 @@ export function VoiceCounselorModal({
     utteranceRef.current = utterance;
 
     const voice = findRegionalVoice(lang);
-    if (voice) {
-      utterance.voice = voice;
-      utterance.lang = voice.lang;
-    } else {
-      const defaultLangs: Record<CounselingLanguage, string> = {
-        hi: "hi-IN",
-        mr: "mr-IN",
-        gu: "gu-IN",
-        en: "en-IN",
-      };
-      utterance.lang = defaultLangs[lang];
-    }
+    if (!voice) { alert("No installed local voice for this language. Read the text instead."); return; }
+    utterance.voice = voice;
+    utterance.lang = voice.lang;
 
     utterance.rate = speechRate;
     utterance.pitch = 1.0;
@@ -217,7 +210,7 @@ export function VoiceCounselorModal({
     }
   };
 
-  const waLink = data.phone ? whatsAppLink(data.phone, counseling.whatsappMessage) : null;
+  const waLink = data.phone ? patientWhatsAppLink(data.phone, counseling.whatsappMessage) : null;
 
   const formatTimer = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -484,7 +477,7 @@ export function VoiceCounselorModal({
             {linkError && linkReady && (
               <span role="alert" className="text-[11px] text-red-600">{linkError}</span>
             )}
-            {!linkReady && <span className="text-[11px] text-[var(--color-charcoal)]">{t("patientDetail.counselor.preparing")}</span>}
+            {sharingEnabled && !linkReady && <span className="text-[11px] text-[var(--color-charcoal)]">{t("patientDetail.counselor.preparing")}</span>}
             {waLink ? (
               <a
                 href={linkReady ? waLink : undefined}
@@ -496,16 +489,7 @@ export function VoiceCounselorModal({
                 <WhatsappLogo size={16} weight="fill" />
                 <span>{t("patientDetail.counselor.sendWa")}</span>
               </a>
-            ) : (
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-primary)] text-white px-4 py-2 text-[12px] font-semibold hover:bg-[var(--color-primary-hover)] transition shadow-xs cursor-pointer"
-              >
-                <WhatsappLogo size={16} weight="fill" />
-                <span>{t("patientDetail.counselor.copyWa")}</span>
-              </button>
-            )}
+            ) : null}
           </div>
         </div>
       </div>

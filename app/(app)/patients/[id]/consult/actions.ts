@@ -60,17 +60,17 @@ export async function startConsultation(patientId: string): Promise<{ token: str
   }
 }
 
-export async function finishConsultation(token: string): Promise<{ error: string | null }> {
+export async function finishConsultation(token: string, expectedParts: number): Promise<{ error: string | null }> {
   try {
     const { job } = await authorize(token);
-    await startJob(job.jobId);
+    await startJob(job.jobId, expectedParts);
     return { error: null };
   } catch (e) {
     return { error: message(e) };
   }
 }
 
-/** Polled by the client. Stateless: once Sarvam is done, it rebuilds transcript and summary on each call. */
+/** Polled by the client. Uses the local in-memory recording job; drafts are lost on restart. */
 export async function checkConsultation(token: string): Promise<CheckResult> {
   try {
     const { me, job } = await authorize(token);

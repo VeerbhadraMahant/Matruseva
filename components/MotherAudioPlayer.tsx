@@ -164,7 +164,7 @@ export function MotherAudioPlayer({
 
   const findVoice = (code: CounselingLanguage): SpeechSynthesisVoice | null => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
-    const voices = window.speechSynthesis.getVoices();
+    const voices = window.speechSynthesis.getVoices().filter(v => v.localService);
     if (!voices || voices.length === 0) return null;
 
     const tags: Record<CounselingLanguage, string[]> = {
@@ -178,7 +178,7 @@ export function MotherAudioPlayer({
       const match = voices.find((v) => v.lang.toLowerCase().replace(/_/g, "-").startsWith(tag.toLowerCase()));
       if (match) return match;
     }
-    return voices[0] || null;
+    return null;
   };
 
   const handlePlayPause = () => {
@@ -206,18 +206,9 @@ export function MotherAudioPlayer({
     utteranceRef.current = utterance;
 
     const voice = findVoice(lang);
-    if (voice) {
-      utterance.voice = voice;
-      utterance.lang = voice.lang;
-    } else {
-      const defaultLangs: Record<CounselingLanguage, string> = {
-        hi: "hi-IN",
-        mr: "mr-IN",
-        gu: "gu-IN",
-        en: "en-IN",
-      };
-      utterance.lang = defaultLangs[lang];
-    }
+    if (!voice) { alert("No installed local voice for this language. Read the text instead."); return; }
+    utterance.voice = voice;
+    utterance.lang = voice.lang;
 
     utterance.rate = speechRate;
     utterance.pitch = 1.0;

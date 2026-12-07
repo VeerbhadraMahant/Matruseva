@@ -45,7 +45,7 @@ interface Session {
 
 // Each part is uploaded as its own request; Vercel caps request bodies at 4.5 MB.
 const PART_BYTES = 3_000_000;
-const MAX_PARTS = 20; // Sarvam: files per job. Must equal MAX_PARTS in lib/consultation.ts.
+const MAX_PARTS = 20; // Local recorder: files per job. Must equal MAX_PARTS in lib/consultation.ts.
 const MIME_TYPES = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"];
 const POLL_MS = 4000;
 const POLL_LIMIT = 150; // ~10 minutes
@@ -262,7 +262,7 @@ export function ConsultationRecorder({ patientId }: { patientId: string }) {
     }
     let fin: { error: string | null };
     try {
-      fin = await finishConsultation(s.token);
+      fin = await finishConsultation(s.token, s.list.length);
     } catch {
       fin = { error: t("consult.genericError") };
     }
@@ -371,7 +371,7 @@ export function ConsultationRecorder({ patientId }: { patientId: string }) {
               {segments.map((seg, i) => (
                 <li key={i} className="text-[14px] leading-relaxed">
                   <span className="num mr-2 text-[12px] font-semibold text-[var(--color-primary)]">
-                    {speakerLabel(seg.speaker)} · {clock(seg.start)}
+                    {seg.speaker.startsWith("Part ") ? `${seg.speaker} · time not recorded` : `${speakerLabel(seg.speaker)} · ${clock(seg.start)}`}
                   </span>
                   <span>{seg.text}</span>
                 </li>

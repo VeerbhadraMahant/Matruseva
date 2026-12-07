@@ -5,6 +5,7 @@ import { isDemoActive } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getDemoPatientDetail } from "@/lib/demo-data";
 import { verifyListenToken } from "@/lib/listenLink";
+import { isPatientSharingEnabled } from "@/lib/whatsapp";
 import { gestationalAge } from "@/lib/pregnancy";
 import { parseLocalDate } from "@/lib/format";
 import { todayInClinicTimezone } from "@/lib/today";
@@ -19,6 +20,7 @@ export const metadata: Metadata = {
 };
 
 export default async function PublicListenPage({ params }: { params: Promise<{ token: string }> }) {
+  if (!isPatientSharingEnabled()) notFound();
   const { token } = await params;
   // Generic outcome for bad signature, expiry, tampering or missing secret.
   let raw = token;
@@ -48,7 +50,7 @@ export default async function PublicListenPage({ params }: { params: Promise<{ t
     latest = demo.visits[0] ?? null;
   } else {
     const admin = createAdminClient();
-    const [{ data: p }, { data: vList }] = await Promise.all([
+    const [patientResult, visitResult] = await Promise.all([
       admin.from("patients").select("name, age, lmp, clinic_id").eq("id", link.patientId).maybeSingle(),
       admin
         .from("visits")
@@ -57,6 +59,9 @@ export default async function PublicListenPage({ params }: { params: Promise<{ t
         .order("visit_date", { ascending: false })
         .limit(1),
     ]);
+    if (patientResult.error || visitResult.error) return <div role="alert">Unable to load clinical data — please retry.</div>;
+    const p = patientResult.data;
+    const vList = visitResult.data;
     if (!p) notFound();
     name = p.name;
     age = p.age;

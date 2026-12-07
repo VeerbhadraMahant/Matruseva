@@ -1,3 +1,5 @@
+import { clinicalReadUnavailable } from "@/lib/clinicalRead";
+import { ClinicalUnavailable } from "@/components/ClinicalUnavailable";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -11,7 +13,7 @@ import { daysBetween, formatContactDate, formatDate, formatGravidaPara, formatSh
 import { bpFlag, hbFlag, fhrFlag, patientFlags, vitalsFlags, sortFlags, localizeFlags } from "@/lib/clinical";
 import {
   telLink,
-  whatsAppLink,
+  patientWhatsAppLink,
   allLanguageMessages,
   type MessageTemplates,
   type ReminderReason,
@@ -28,7 +30,8 @@ import { EditPatientButton } from "@/components/EditPatientModal";
 import { VitalsTrendCharts } from "@/components/VitalsTrendCharts";
 import { PatientDetailInteractive } from "@/components/PatientDetailInteractive";
 import { DocumentUploader } from "@/components/DocumentUploader";
-import { ExtractedValues } from "@/components/ExtractedValues";
+import { OcrRetryButton } from "@/components/OcrRetryButton";
+import { OcrPageReview } from "@/components/OcrPageReview";
 import { DeleteDocumentButton } from "@/components/DeleteDocumentButton";
 import { Panel, Tag, Empty, SEVERITY_TONE, buttonPrimary, buttonSecondary, card, pageBody, th, td, type Tone } from "@/components/ui";
 import type { CareEventStatus, ContactOutcome, FollowUpRisk } from "@/lib/supabase/enums";
@@ -84,6 +87,8 @@ interface DocRecord {
   doc_date: string | null;
   storage_path: string;
   ocr_text?: string | null;
+  ocr_pages?: unknown;
+  ocr_reviewed_at?: string | null;
   created_at: string;
   /** Demo store only: inline image preview in place of a signed storage URL. */
   data_url?: string | null;
@@ -118,6 +123,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
 
   if (isDemo) {
     const demo = getDemoPatientDetail(id);
+    if (!demo) notFound();
     patient = demo.patient as unknown as PatientRecord;
     careEvents = demo.careEvents as CareEventRecord[];
     visits = demo.visits.map((v) => ({
@@ -157,7 +163,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
         .order("created_at", { ascending: false }),
       supabase
         .from("documents")
-        .select("id, doc_type, doc_date, storage_path, ocr_text, created_at")
+        .select("id, doc_type, doc_date, storage_path, ocr_text, ocr_pages, ocr_reviewed_at, created_at")
         .eq("patient_id", id)
         .order("created_at", { ascending: false }),
       supabase
@@ -168,6 +174,8 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
         .limit(20),
       supabase.from("patient_followup_risk").select("risk, next_visit_date").eq("patient_id", id).maybeSingle(),
     ]);
+    if (!pRes.error && !pRes.data) notFound();
+    if (clinicalReadUnavailable([pRes, ceRes, vRes, dRes, cRes, rRes], rRes.data?.risk)) return <ClinicalUnavailable href={`/patients/${id}`} />;
     patient = pRes.data as PatientRecord | null;
     careEvents = (ceRes.data ?? []) as CareEventRecord[];
     visits = (vRes.data ?? []) as VisitRecord[];
@@ -192,6 +200,8 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
     doc_date: d.doc_date,
     storage_path: d.storage_path,
     ocr_text: d.ocr_text ?? null,
+    ocr_pages: d.ocr_pages,
+    ocr_reviewed_at: d.ocr_reviewed_at,
     url: d.data_url ?? urlByPath.get(d.storage_path) ?? null,
     created_at: d.created_at,
   }));
@@ -201,7 +211,8 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
   const ga = lmp ? gestationalAge(lmp, today) : null;
   const eddIso =
     patient.edd ?? (lmp ? toISODate(new Date(lmp.getFullYear(), lmp.getMonth(), lmp.getDate() + 280)) : null);
-  const followUpRisk = (risk?.risk as FollowUpRisk) ?? "on_track";
+  if (clinicalReadUnavailable([], risk?.risk) || !risk) return <ClinicalUnavailable href={`/patients/${id}`} />;
+  const followUpRisk = risk.risk;
   const nextVisit = risk?.next_visit_date ?? null;
 
   const events = (careEvents ?? []).map((ce) => ({
@@ -247,9 +258,9 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
     clinic?.name
   );
   const whatsappByLang = {
-    en: patient.phone ? whatsAppLink(patient.phone, messagesByLang.en) : null,
-    hi: patient.phone ? whatsAppLink(patient.phone, messagesByLang.hi) : null,
-    mr: patient.phone ? whatsAppLink(patient.phone, messagesByLang.mr) : null,
+    en: patient.phone ? patientWhatsAppLink(patient.phone, messagesByLang.en) : null,
+    hi: patient.phone ? patientWhatsAppLink(patient.phone, messagesByLang.hi) : null,
+    mr: patient.phone ? patientWhatsAppLink(patient.phone, messagesByLang.mr) : null,
   };
   const wa = whatsappByLang[defaultLang];
   const visitWorkspace = (
@@ -333,7 +344,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
                     phone: patient.phone,
                     age: patient.age,
                     gaWeeks: ga?.weeks ?? null,
-                    trimester: (ga ? trimester(ga) : 2) as 1 | 2 | 3,
+                    trimester: ga ? trimester(ga) : null,
                     bpSys: latest?.bp_sys ?? null,
                     bpDia: latest?.bp_dia ?? null,
                     hb: latest?.hb ?? null,
@@ -385,7 +396,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
                     patientName: patient.name,
                     phone: patient.phone,
                     gaWeeks: ga?.weeks ?? null,
-                    trimester: (ga ? trimester(ga) : 2) as 1 | 2 | 3,
+                    trimester: ga ? trimester(ga) : null,
                     hb: latest?.hb ?? null,
                     clinicName: me.clinicName,
                   }}
@@ -702,9 +713,10 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
                             </span>
                           </p>
                         </a>
-                        {doc.ocr_text && (
+                        {(
                           <div className="px-2 pb-2">
-                            <ExtractedValues text={doc.ocr_text} />
+                            <OcrPageReview id={doc.id} coverage={doc.ocr_pages} reviewed={Boolean(doc.ocr_reviewed_at)} doctor={me.role === "doctor" && !isDemo} />
+                            {url && !doc.ocr_reviewed_at && <OcrRetryButton documentId={doc.id} url={url} path={doc.storage_path} isDemo={isDemo} />}
                           </div>
                         )}
                         {me.role === "doctor" && (

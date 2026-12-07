@@ -1,4 +1,5 @@
 import "server-only";
+import { CLINICAL_UNAVAILABLE, clinicalReadUnavailable } from "@/lib/clinicalRead";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
@@ -73,7 +74,7 @@ export const getClinicSnapshot = cache(async () => {
   const today = todayInClinicTimezone();
   const weekEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate() + WORKLIST_DAYS - 1);
 
-  const [{ data: patients }, { data: events }, { data: risks }, { data: visits }] = await Promise.all([
+  const [pRes, eRes, rRes, vRes] = await Promise.all([
     supabase
       .from("patients")
       .select("id, name, phone, clinic_patient_no, age, gravida, para, rh_negative, blood_group, lmp, edd, created_at, obstetric_questionnaire")
@@ -89,6 +90,11 @@ export const getClinicSnapshot = cache(async () => {
     supabase.from("latest_visits").select("patient_id, visit_date, bp_sys, bp_dia, hb, fhr, next_visit_date"),
   ]);
 
+  if ([pRes, eRes, rRes, vRes].some(r => r.error)) throw new Error(CLINICAL_UNAVAILABLE);
+  const { data: patients } = pRes;
+  const { data: events } = eRes;
+  const { data: risks } = rRes;
+  const { data: visits } = vRes;
   const riskBy = new Map((risks ?? []).map((r) => [r.patient_id, r]));
   const latestVisitBy = new Map<string, LatestVisit>();
   for (const v of visits ?? []) {
@@ -120,6 +126,7 @@ export const getClinicSnapshot = cache(async () => {
   const rows: PatientRow[] = (patients ?? []).map((p) => {
     const ga = p.lmp ? gestationalAge(parseLocalDate(p.lmp), today) : null;
     const risk = riskBy.get(p.id);
+    if (!risk || clinicalReadUnavailable([], risk.risk)) throw new Error(CLINICAL_UNAVAILABLE);
     const latestVisit = latestVisitBy.get(p.id) ?? null;
     const open = eventsBy.get(p.id) ?? [];
     return {
@@ -134,7 +141,7 @@ export const getClinicSnapshot = cache(async () => {
       lmp: p.lmp,
       edd: p.edd ?? (p.lmp ? eddIso(p.lmp) : null),
       ga,
-      risk: (risk?.risk as FollowUpRisk) ?? "on_track",
+      risk: risk.risk as FollowUpRisk,
       noAnswerStreak: risk?.no_answer_streak ?? 0,
       nextVisitDate: risk?.next_visit_date ?? null,
       latestVisit,

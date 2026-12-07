@@ -41,7 +41,7 @@ test("/api/ocr: oversize upload gets a 4xx", async ({ page }) => {
   const res = await page.request.post("/api/ocr", {
     multipart: { file: { name: "big.png", mimeType: "image/png", buffer: Buffer.alloc(4_600_000, 1) } },
   });
-  // 413 from the route; 501 means Sarvam is not configured on this server (checked before the size).
+  // 413 from the route; local server may be unavailable.
   expect([413, 501]).toContain(res.status());
 });
 

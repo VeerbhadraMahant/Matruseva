@@ -7,12 +7,14 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("isDemoSession", () => {
   it("ignores the demo cookie unless DEMO_MODE=1", () => {
+    vi.stubEnv("DEMO_MODE", "0");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://abc.supabase.co");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "k");
     expect(isDemoSession(cookie("1"))).toBe(false);
   });
 
   it("does not fall back to demo when Supabase config is missing and DEMO_MODE is off", () => {
+    vi.stubEnv("DEMO_MODE", "0");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     expect(isDemoSession(cookie())).toBe(false);
   });

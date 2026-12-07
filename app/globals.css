@@ -9,6 +9,10 @@
   Unlayered :root beats @theme. Light mode only.
 */
 :root {
+  /* Installed fonts only; no build-time Google Fonts downloads. */
+  --font-body: "IBM Plex Sans";
+  --font-devanagari: "Noto Sans Devanagari", Mangal;
+  --font-mono-face: "IBM Plex Mono", ui-monospace, monospace;
   --mobile-nav-height: calc(4rem + env(safe-area-inset-bottom));
   --color-canvas: var(--color-pc-canvas);
   --color-background: var(--color-pc-card);
@@ -239,7 +243,7 @@ h1, h2, h3, h4 {
 @media print {
   @page {
     size: A4 portrait;
-    margin: 8mm 10mm 12mm;
+    margin: 10mm;
   }
   /* The "Page X of Y" footer belongs to the multi-page A4 report only, not the single-card health card print. */
   @page rpt {
@@ -310,4 +314,23 @@ h1, h2, h3, h4 {
 }
 @media (prefers-reduced-motion: reduce) {
   .app-shell, .app-sidebar { transition: none; }
+}
+
+@media print {
+  html, body, .app-shell, .app-shell main { min-height: 0 !important; height: auto !important; overflow: visible !important; }
+  body, .app-shell, .app-shell main { display: block !important; margin: 0 !important; padding: 0 !important; }
+  .clinical-print-summary { display: block !important; width: 190mm; max-width: 100%; color: #111; font-size: 10pt; line-height: 1.25; overflow-wrap: anywhere; background: white; }
+  [data-print-mode="full"] .clinical-print-summary { display: none !important; }
+  [data-print-mode="full"] .rpt-doc { display: block !important; overflow-wrap: anywhere; }
+  [data-print-mode="full"] .rpt-doc [class*="line-clamp-"] { display: block !important; -webkit-line-clamp: unset !important; }
+  [data-print-mode="full"] .rpt-doc input, [data-print-mode="full"] .rpt-doc textarea { display: none !important; }
+  .clinical-print-summary header { border-bottom: 1px solid #333; padding-bottom: 3mm; margin-bottom: 2mm; }
+  .clinical-print-summary h1 { font-size: 15pt; font-weight: 700; }
+  .clinical-print-summary h2 { font-size: 11pt; font-weight: 700; margin-bottom: 1mm; }
+  .clinical-print-summary section { border-bottom: 1px solid #bbb; padding: 2mm 0; break-inside: avoid; }
+  .clinical-print-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1mm 4mm; }
+  .clinical-print-grid dt { color: #444; font-size: 9pt; }
+  .clinical-print-grid dd { font-weight: 600; margin: 0; }
+  .clinical-print-summary p { margin: 1mm 0; }
+  .clinical-print-summary a, .clinical-print-summary button { display: none !important; }
 }

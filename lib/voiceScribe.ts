@@ -217,7 +217,11 @@ function first(norm: string, patterns: RegExp[]): Match | null {
     const key = (m: RegExpMatchArray) => `${m[1]}/${m[2] ?? ""}`;
     const seen = new Set([key(all[0])]);
     const extra: Match[] = [];
-    for (const m of all.slice(1)) if (!seen.has(key(m))) (seen.add(key(m)), extra.push({ a: m[1], b: m[2], extra: [] }));
+    for (const m of all.slice(1)) {
+      if (seen.has(key(m))) continue;
+      seen.add(key(m));
+      extra.push({ a: m[1], b: m[2], extra: [] });
+    }
     return { a: all[0][1], b: all[0][2], extra };
   }
   return null;

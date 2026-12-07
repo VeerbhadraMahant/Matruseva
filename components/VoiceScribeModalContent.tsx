@@ -12,10 +12,10 @@ type Status = "idle" | "recording" | "transcribing";
 type RowKey = "bp" | "weight" | "hb" | "fhr" | "fundalHeight" | "symptoms";
 type Vals = { bpSys: string; bpDia: string; weight: string; hb: string; fhr: string; fundalHeight: string };
 
-const MAX_SECONDS = 25; // Sarvam's synchronous endpoint takes clips under 30 s
+const MAX_SECONDS = 25; // Bounded local speech clips
 const MIN_SECONDS = 1;
 const UPLOAD_TIMEOUT_MS = 35_000;
-// Chrome/Firefox/Android record webm or ogg, Safari/iOS records mp4; Sarvam accepts all three.
+// Chrome/Firefox/Android record webm or ogg, Safari/iOS records mp4; local speech server must accept the selected container.
 const MIME_CANDIDATES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
 const EMPTY: Vals = { bpSys: "", bpDia: "", weight: "", hb: "", fhr: "", fundalHeight: "" };
 const SCALAR_ROWS = [

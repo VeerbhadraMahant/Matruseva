@@ -5,7 +5,7 @@ import { demoSignIn, PATIENT } from "./helpers/demo";
 /**
  * Visit-form voice scribe with Chrome's fake microphone playing fixtures/vitals-en.wav
  * ("BP one twenty by eighty, weight fifty eight kilo, haemoglobin ten point five").
- * Default run mocks /api/voice-vitals (free). RUN_VOICE_E2E=1 calls the real Sarvam API (paid) instead.
+ * Default run mocks /api/voice-vitals (free). RUN_VOICE_E2E=1 calls the configured local speech service instead.
  * Needs DEMO_MODE=1.
  */
 
@@ -85,8 +85,8 @@ test("recording never sticks on transcribing; ends in values or a clear error", 
   await expect(dialog.getByRole("alert").or(dialog.getByText(/Extracted values/))).toBeVisible();
 });
 
-test("real Sarvam: 120/80, 58 kg, Hb 10.5", async ({ page }) => {
-  test.skip(!REAL, "spends real Sarvam credit; set RUN_VOICE_E2E=1");
+test("local speech: 120/80, 58 kg, Hb 10.5", async ({ page }) => {
+  test.skip(!REAL, "requires local speech service; set RUN_VOICE_E2E=1");
   test.setTimeout(120_000);
   const dialog = await openScribe(page);
   await recordClip(page, dialog);

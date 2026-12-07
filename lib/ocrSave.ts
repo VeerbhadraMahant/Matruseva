@@ -7,12 +7,12 @@ import { acquireOcrWorker, readDocument, releaseOcrWorker, type OcrResult } from
 /** Persist an OCR outcome (null = failed). Returns an error message, or null when the row was really updated. */
 export async function saveOcrResult(isDemo: boolean, id: string, result: OcrResult | null): Promise<string | null> {
   if (isDemo) {
-    const res = await updateDemoDocumentOcrAction(id, { status: result ? "done" : "failed", text: result?.text, engine: result?.engine });
+    const res = await updateDemoDocumentOcrAction(id, { status: result && !result.failedPages.length ? "done" : "failed", text: result?.text, engine: result?.engine, coverage: result ?? undefined });
     return res.error;
   }
   const { data, error } = await createClient()
     .from("documents")
-    .update({ ocr_text: result?.text ?? null, ocr_status: result ? "done" : "failed" })
+    .update({ ocr_pages: result ? JSON.parse(JSON.stringify(result)) : null, ocr_reviewed_at: null, ocr_reviewed_by: null, ocr_text: result?.text ?? null, ocr_status: result && !result.failedPages.length ? "done" : "failed" })
     .eq("id", id)
     .select("id");
   if (error) return error.message;
@@ -35,7 +35,7 @@ export async function retryOcr(isDemo: boolean, id: string, url: string, fileNam
     }
     const error = await saveOcrResult(isDemo, id, result);
     if (error) return { error };
-    return result ? { error: null, engine: result.engine } : { error: "No text could be read from this document" };
+    return result && !result.failedPages.length ? { error: null, engine: result.engine } : { error: result ? `Unreadable pages: ${result.failedPages.join(", ")}. Review or retry.` : "No text could be read from this document" };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Retry failed" };
   } finally {

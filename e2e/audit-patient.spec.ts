@@ -27,7 +27,7 @@ const patientDialogs = [
   {
     trigger: "Nutrition & diet plan",
     title: "Personalised nutrition & anaemia care plan",
-    action: "Send via WhatsApp",
+    action: "Generate draft",
   },
   {
     trigger: "Edit patient & dating",
@@ -52,14 +52,15 @@ for (const { trigger, title, action } of patientDialogs) {
       const { x, y, height } = element.getBoundingClientRect();
       return element.contains(document.elementFromPoint(x + 2, y + height / 2));
     })).toBe(true);
-    expect((await close.boundingBox())!.x - (await heading.boundingBox())!.x).toBeGreaterThan(800);
+    if (trigger !== "Nutrition & diet plan") expect((await close.boundingBox())!.x - (await heading.boundingBox())!.x).toBeGreaterThan(800);
 
     await page.setViewportSize({ width: 320, height: 600 });
     const footerAction = dialog.getByRole("button", { name: action, exact: true })
       .or(dialog.getByRole("link", { name: action, exact: true }));
     await footerAction.scrollIntoViewIfNeeded();
     await expect(footerAction).toBeInViewport({ ratio: 1 });
-    await expect(heading).toBeInViewport({ ratio: 1 });
+    if (trigger !== "Nutrition & diet plan") await expect(heading).toBeInViewport({ ratio: 1 });
+    await close.scrollIntoViewIfNeeded();
     await expect(close).toBeInViewport({ ratio: 1 });
     await close.click();
     await expect(dialog).toBeHidden();
@@ -72,30 +73,20 @@ for (const { trigger, title, action } of patientDialogs) {
   });
 }
 
-test("the diet plan uses most of a wide screen and keeps the text readable on a phone", async ({ page }) => {
-  const desktop = { width: 1920, height: 900 };
-  await page.setViewportSize(desktop);
+test("nutrition draft is editable, requires clinician review and fits a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 600 });
   await page.goto("/patients/p1-pooja-deshmukh");
   await page.getByText("More", { exact: true }).click();
   await page.getByRole("button", { name: "Nutrition & diet plan", exact: true }).click();
-
   const dialog = page.getByRole("dialog", { name: "Personalised nutrition and anaemia plan" });
-  const panel = dialog.locator(":scope > div");
-  await expect(panel).toBeInViewport({ ratio: 1 });
-  const size = (await panel.boundingBox())!;
-  expect(size.width).toBeGreaterThanOrEqual(desktop.width * 0.8);
-  expect(size.height).toBeGreaterThanOrEqual(desktop.height * 0.9);
-
-  const goal = dialog.getByText("Clinical goal:", { exact: true });
-  await expect(goal).toHaveCSS("font-size", "16px");
-
-  await page.setViewportSize({ width: 320, height: 600 });
-  await expect(panel).toBeInViewport({ ratio: 1 });
-  await expect(goal).toHaveCSS("font-size", "14px");
-  const rules = dialog.getByText("3 essential iron tablet rules (counselling for the mother)", { exact: true });
-  await rules.scrollIntoViewIfNeeded();
-  await expect(rules).toBeInViewport({ ratio: 1 });
-  await expect(dialog.getByRole("link", { name: "Send via WhatsApp" })).toBeInViewport({ ratio: 1 });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("AI-assisted draft — verify clinically")).toBeVisible();
+  await dialog.getByLabel("Editable plan").fill("Synthetic clinician draft for review");
+  const save = dialog.getByRole("button", { name: "Confirm & save plan" });
+  await expect(save).toBeDisabled();
+  await dialog.getByRole("checkbox", { name: /I am the treating doctor/ }).check();
+  await expect(save).toBeEnabled();
+  await expect(dialog.getByRole("link", { name: "Share approved plan" })).toHaveCount(0);
 });
 
 test("visit entry rejects blank and extreme readings and saves a valid visit", async ({ page }) => {

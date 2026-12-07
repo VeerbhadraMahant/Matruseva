@@ -3,9 +3,9 @@ import { devices, expect, test } from "@playwright/test";
 
 /**
  * Consultation scribe, end to end on an emulated phone: record (Chrome's fake
- * mic plays fixtures/consultation.wav), upload, Sarvam transcription, Gemini summary.
+ * mic plays fixtures/consultation.wav), upload, local transcription, local Ollama summary.
  *
- * Uses the REAL Sarvam and Gemini APIs (about Rs 0.4 of Sarvam credit per run),
+ * Uses configured local speech and Ollama services,
  * so it only runs when RUN_SCRIBE_E2E=1. Needs a server with DEMO_MODE=1 and both keys:
  *   RUN_SCRIBE_E2E=1 npx playwright test e2e/consultation-scribe.spec.ts
  * The fixture is a 36 s Hindi/English antenatal visit for demo patient Sunita Verma,
@@ -22,7 +22,7 @@ test.use({
   },
 });
 
-test.skip(process.env.RUN_SCRIBE_E2E !== "1", "spends real Sarvam credit; set RUN_SCRIBE_E2E=1");
+test.skip(process.env.RUN_SCRIBE_E2E !== "1", "requires local speech and Ollama; set RUN_SCRIBE_E2E=1");
 
 test("records a consultation on a phone and shows transcript plus de-identified summary", async ({ page }) => {
   test.setTimeout(240_000);

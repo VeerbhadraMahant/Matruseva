@@ -1,3 +1,4 @@
+import { LocalAiStatus } from "@/components/LocalAiStatus";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
@@ -29,7 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </Suspense>
         }
       />
-      <main className="min-w-0 flex-1 pb-[var(--mobile-nav-height)] md:pb-0">{children}</main>
+      <main className="min-w-0 flex-1 pb-[var(--mobile-nav-height)] md:pb-0"><LocalAiStatus />{children}</main>
       <AppBottomNav />
       <CommandPalette isDemo={me.isDemo} />
       <Toaster />

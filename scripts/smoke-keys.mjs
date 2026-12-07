@@ -1,6 +1,6 @@
 // Read-only smoke test for the API keys and secrets MatruSetu depends on.
 // Usage: npm run smoke:keys   (loads .env, prints names and statuses only, never values)
-import { readFileSync } from "node:fs";
+
 
 try {
   process.loadEnvFile(".env");
@@ -76,33 +76,10 @@ await check("SUPABASE_SERVICE_ROLE_KEY", true, async () => {
   return expectOk(res, "clinics select");
 });
 
-const geminiKey = env("GEMINI_API_KEY");
-// Model names come from the app source so this cannot drift from lib/consultation.ts.
-const models = /GEMINI_MODELS\s*=\s*\[([^\]]*)\]/.exec(readFileSync("lib/consultation.ts", "utf8"))?.[1].match(/"([^"]+)"/g)?.map((s) => s.slice(1, -1)) ?? [];
-if (!models.length) {
-  results.push({ name: "GEMINI_MODELS", required: true, status: "FAIL" });
-  console.log("GEMINI_MODELS | FAIL | - | 0ms | could not parse model list");
-}
-for (const model of models) {
-  await check(`GEMINI_API_KEY[${model}]`, true, async () => {
-    if (!geminiKey) return "skip";
-    // models.get is free and proves both the key and that the model name still exists.
-    const res = await get(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}`, { headers: { "x-goog-api-key": geminiKey } });
-    if (res.status === 404) throw fail("model not found (retired or renamed)", 404);
-    return expectOk(res, "model lookup");
-  });
-}
-
-await check("SARVAM_API_KEY", true, async () => {
-  const key = env("SARVAM_API_KEY");
-  if (!key) return "skip";
-  // docs.sarvam.ai: POST /text-lid {input}, the cheapest authenticated text call.
-  const res = await get("https://api.sarvam.ai/text-lid", {
-    method: "POST",
-    headers: { "api-subscription-key": key, "Content-Type": "application/json" },
-    body: JSON.stringify({ input: "hello" }),
-  });
-  return expectOk(res, "text-lid");
+await check("LOCAL_LLM_URL", false, async () => {
+  const u = new URL(env("LOCAL_LLM_URL") || "http://localhost:11434");
+  if (u.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname) || u.username || u.password) throw fail("not a loopback origin");
+  return expectOk(await get(new URL("/api/tags", u), { redirect: "error" }), "local Ollama");
 });
 
 await check("WHATSAPP_API_TOKEN+PHONE_NUMBER_ID", false, async () => {

@@ -78,31 +78,31 @@ export function ObstetricQuestionnaireFields({
   const [isOpen, setIsOpen] = useState(true);
 
   const [deliveryMode, setDeliveryMode] = useState(
-    defaultValues?.previousDeliveryMode || "Primi"
+    defaultValues?.previousDeliveryMode || "unknown"
   );
   const [complications, setComplications] = useState<string[]>(
-    defaultValues?.priorComplications || ["none"]
+    defaultValues?.priorComplications || []
   );
   const [pregnancyLoss, setPregnancyLoss] = useState(
-    defaultValues?.pastPregnancyLoss || "0"
+    defaultValues?.pastPregnancyLoss || "unknown"
   );
   const [birthWeight, setBirthWeight] = useState(
-    defaultValues?.pastBirthWeight || "na"
+    defaultValues?.pastBirthWeight || "unknown"
   );
   const [interval, setInterval] = useState(
-    defaultValues?.interpregnancyInterval || "na"
+    defaultValues?.interpregnancyInterval || "unknown"
   );
   const [familyComp, setFamilyComp] = useState<string[]>(
-    defaultValues?.familyComplications || ["none"]
+    defaultValues?.familyComplications || []
   );
   const [chronic, setChronic] = useState<string[]>(
-    defaultValues?.chronicConditions || ["none"]
+    defaultValues?.chronicConditions || []
   );
   const [doctorNotes, setDoctorNotes] = useState(
     defaultValues?.doctorNotes || ""
   );
-  const [caesareans, setCaesareans] = useState(defaultValues?.previousCaesareans || "0");
-  const [multiple, setMultiple] = useState(defaultValues?.multiplePregnancy || "single");
+  const [caesareans, setCaesareans] = useState(defaultValues?.previousCaesareans || "unknown");
+  const [multiple, setMultiple] = useState(defaultValues?.multiplePregnancy || "unknown");
   const [hiv, setHiv] = useState(defaultValues?.hivStatus || "unknown");
   const [syphilis, setSyphilis] = useState(defaultValues?.syphilisStatus || "unknown");
   const [hepB, setHepB] = useState(defaultValues?.hepBStatus || "unknown");
@@ -119,7 +119,7 @@ export function ObstetricQuestionnaireFields({
     const filtered = currentList.filter((x) => x !== "none");
     if (filtered.includes(item)) {
       const next = filtered.filter((x) => x !== item);
-      setFn(next.length === 0 ? ["none"] : next);
+      setFn(next);
     } else {
       setFn([...filtered, item]);
     }
@@ -182,6 +182,7 @@ export function ObstetricQuestionnaireFields({
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[
+                { id: "unknown", label: "Not recorded", desc: "Unknown" },
                 { id: "Primi", label: "First Pregnancy (Primi)", desc: "No prior deliveries" },
                 { id: "NVD", label: "Normal Vaginal (NVD)", desc: "Spontaneous vaginal" },
                 { id: "LSCS", label: "Previous C-Section (LSCS)", desc: "Scarred uterus", alert: true },
@@ -192,13 +193,9 @@ export function ObstetricQuestionnaireFields({
                   type="button"
                   onClick={() => {
                     setDeliveryMode(m.id);
-                    if (m.id === "Primi") {
-                      setBirthWeight("na");
-                      setInterval("na");
-                    } else if (birthWeight === "na") {
-                      setBirthWeight("normal");
-                      setInterval("18m-5y");
-                    }
+                    // Never infer a normal outcome or a pregnancy interval from delivery mode.
+                    if (birthWeight === "na") setBirthWeight("unknown");
+                    if (interval === "na") setInterval("unknown");
                   }}
                   className={`p-2.5 text-left rounded-xl border text-xs transition-all cursor-pointer ${
                     deliveryMode === m.id

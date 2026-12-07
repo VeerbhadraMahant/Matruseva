@@ -1,7 +1,6 @@
 /// <reference lib="webworker" />
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
 import { Serwist } from "serwist";
-import { defaultCache } from "@serwist/next/worker";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -16,7 +15,7 @@ const serwist = new Serwist({
   skipWaiting: true,
   clientsClaim: true,
   navigationPreload: true,
-  runtimeCaching: defaultCache,
+  runtimeCaching: [],
   // Show a minimal offline notice for navigations that miss cache — this is
   // a staff tool for spotty clinic connectivity, not a fully offline app.
   fallbacks: {
@@ -29,6 +28,26 @@ const serwist = new Serwist({
       },
     ],
   },
+});
+
+// Previous installs used Serwist's Next.js default runtime caches. Remove the
+// caches that may contain route responses or uploads when this worker activates.
+const retiredCaches = [
+  "apis",
+  "cross-origin",
+  "next-data",
+  "next-image",
+  "others",
+  "pages",
+  "pages-rsc",
+  "pages-rsc-prefetch",
+  "static-audio-assets",
+  "static-data-assets",
+  "static-image-assets",
+  "static-video-assets",
+];
+self.addEventListener("activate", (event) => {
+  event.waitUntil(Promise.all(retiredCaches.map((name) => caches.delete(name))));
 });
 
 serwist.addEventListeners();

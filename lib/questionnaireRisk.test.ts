@@ -29,8 +29,8 @@ describe("questionnaire schema", () => {
     const res = obstetricQuestionnaireSchema.parse(old);
     expect(res.heightCm).toBeUndefined();
     expect(res.bookingWeightKg).toBeUndefined();
-    expect(res.previousCaesareans).toBe("0");
-    expect(res.multiplePregnancy).toBe("single");
+    expect(res.previousCaesareans).toBe("unknown");
+    expect(res.multiplePregnancy).toBe("unknown");
     expect([res.hivStatus, res.syphilisStatus, res.hepBStatus]).toEqual(["unknown", "unknown", "unknown"]);
     expect(questionnaireFlags(old as ObstetricQuestionnaireData)).toEqual([]);
   });

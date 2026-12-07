@@ -1,14 +1,10 @@
 "use client";
 
-/**
- * Document reading. Handwriting goes to the server route (Sarvam Document AI)
- * when it is configured; otherwise, or if it fails, local Tesseract in the
- * browser reads a contrast-normalised copy. The stored image is never the
- * processed copy: the original colour scan is kept as the clinical record.
- */
+/** Local OCR: per-page Ollama/local service with browser Tesseract fallback. */
+import { processPages, pageText, type PageCoverage } from "./ocrPages";
 
-export type OcrEngine = "sarvam" | "tesseract" | "pdf-text";
-export interface OcrResult {
+export type OcrEngine = "local" | "tesseract" | "pdf-text" | "mixed";
+export interface OcrResult extends PageCoverage {
   text: string;
   engine: OcrEngine;
 }
@@ -23,7 +19,13 @@ let workerPromise: Promise<Worker> | null = null;
 
 async function getWorker() {
   if (!workerPromise) {
-    workerPromise = import("tesseract.js").then(({ createWorker, OEM }) => createWorker("eng", OEM.LSTM_ONLY));
+    workerPromise = import("tesseract.js").then(({ createWorker, OEM }) => createWorker(["eng", "hin", "mar"], OEM.LSTM_ONLY, {
+      workerPath: "/ocr-assets/worker.min.js",
+      corePath: "/ocr-assets/core",
+      langPath: "/ocr-assets/lang",
+      gzip: false,
+      workerBlobURL: false,
+    }));
   }
   return workerPromise;
 }
@@ -41,7 +43,7 @@ export async function releaseOcrWorker() {
   if (workerUsers > 0) return;
   const pending = workerPromise;
   workerPromise = null;
-  if (pending) await (await pending).terminate().catch(() => undefined);
+  if (pending) await pending.then(w => w.terminate()).catch(() => undefined);
 }
 
 function canvasToBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
@@ -133,7 +135,14 @@ export async function prepareImage(file: File): Promise<PreparedImage> {
 }
 
 /** Local OCR. PSM 6 (uniform block) suits forms and lab reports; retry with auto layout if confidence is poor. */
-export async function recognizeImage(image: Blob): Promise<string> {
+// Tesseract parameters and recognition share one worker: serialize complete attempts.
+let recognitionQueue: Promise<unknown> = Promise.resolve();
+function recognizeWithConfidence(image: Blob): Promise<{ text: string; confidence: number }> {
+  const result = recognitionQueue.then(() => recognizeSerial(image));
+  recognitionQueue = result.catch(() => undefined);
+  return result;
+}
+async function recognizeSerial(image: Blob): Promise<{ text: string; confidence: number }> {
   const worker = await getWorker();
   const attempt = async (psm: string) => {
     await worker.setParameters({ tessedit_pageseg_mode: psm as never, preserve_interword_spaces: "1", user_defined_dpi: "300" });
@@ -141,10 +150,12 @@ export async function recognizeImage(image: Blob): Promise<string> {
     return { text: data.text.trim(), confidence: data.confidence };
   };
   const best = await attempt("6");
-  if (best.confidence >= 60 && best.text) return best.text;
+  if (best.confidence >= 60 && best.text) return best;
   const alt = await attempt("3");
-  return alt.confidence > best.confidence && alt.text ? alt.text : best.text;
+  return alt.text && (!best.text || alt.confidence > best.confidence) ? alt : best;
 }
+
+export async function recognizeImage(image: Blob): Promise<string> { return (await recognizeWithConfidence(image)).text; }
 
 /** Compact JPEG data URL (demo store only; server actions cap request bodies at 1 MB). */
 export async function previewDataUrl(blob: Blob, maxSide = 1400, quality = 0.7): Promise<string> {
@@ -215,27 +226,55 @@ async function renderPdfPage(source: File | string, maxSide: number, quality: nu
 /** Small first-page image, including scans without a text layer. */
 export const renderPdfPreview = (source: File | string) => renderPdfPage(source, 420, 0.8);
 
-/**
- * Read a document. Images: Sarvam (handwriting) first, Tesseract fallback.
- * PDFs: text layer if present, else Sarvam on the PDF, else Tesseract on page 1.
- * Throws if no engine produced text, so the caller can mark the document failed and offer a retry.
- */
+/** Process every PDF page independently, including mixed text/scan pages. */
 export async function readDocument(file: File, prepared?: PreparedImage): Promise<OcrResult> {
-  if (file.type === "application/pdf") {
-    const layer = await extractPdfText(file).catch(() => "");
-    if (layer.replace(/\s/g, "").length >= 20) return { text: layer, engine: "pdf-text" };
-    const server = await serverOcr(file, file.name);
-    if (server) return { text: server, engine: "sarvam" };
-    const page = await fetch(await renderPdfPage(file, 2600, 0.95)).then((r) => r.blob());
-    const text = await recognizeImage(page);
-    if (!text) throw new Error("No text found");
-    return { text, engine: "tesseract" };
+  const engines = new Set<OcrEngine>();
+  const readImage = async (image: Blob, localImage = image) => {
+    const server = await serverOcr(image, "page.jpg");
+    if (server) { engines.add("local"); return { text: server, confidence: null, status: "review" as const }; }
+    engines.add("tesseract");
+    const result = await recognizeWithConfidence(localImage);
+    return { ...result, status: result.confidence < 60 ? "review" as const : "read" as const };
+  };
+  let coverage: PageCoverage;
+  if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
+    const task = await openPdf(file);
+    try {
+      const doc = await task.promise;
+      coverage = await processPages(doc.numPages, async (number) => {
+        const page = await doc.getPage(number);
+        // A text layer may omit embedded image content. Render each page even when text exists.
+        const content = await page.getTextContent().catch(() => null);
+        const layer = content?.items.map(item => "str" in item ? item.str : "").join(" ").trim() ?? "";
+        const size = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({ scale: 2600 / Math.max(size.width, size.height) });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+        try {
+          await page.render({ canvas, viewport }).promise;
+          const image = await canvasToBlob(canvas, 0.95);
+          if (!image) throw new Error("Page render unavailable");
+          const recognized = await readImage(image);
+          return { ...recognized, text: [layer && `Text layer:\n${layer}`, recognized.text && `Visual OCR:\n${recognized.text}`].filter(Boolean).join("\n"), status: recognized.text ? recognized.status : "failed" };
+        } catch (error) {
+          if (layer) return { text: layer, confidence: null, status: "failed" as const };
+          throw error;
+        } finally { canvas.width = 0; canvas.height = 0; page.cleanup(); }
+      });
+    } finally { await task.destroy(); }
+  } else {
+    // Multi-frame TIFF cannot be enumerated with createImageBitmap. Reject rather than silently read frame 1.
+    if (!/^image\/(jpeg|png)$/.test(file.type)) throw new Error("Convert unsupported or multi-frame images to PDF before OCR");
+    if (file.type === "image/png") {
+      const bytes = new Uint8Array(await file.arrayBuffer()); const view = new DataView(bytes.buffer);
+      for (let i = 8; i + 12 <= bytes.length;) {
+        const length = view.getUint32(i); if (length > bytes.length - i - 12) throw new Error("Invalid PNG");
+        if (String.fromCharCode(...bytes.subarray(i + 4, i + 8)) === "acTL") throw new Error("Convert animated PNG to PDF before OCR");
+        i += length + 12;
+      }
+    }
+    const img = prepared ?? await prepareImage(file);
+    coverage = await processPages(1, () => readImage(img.stored, img.ocr));
   }
-
-  const img = prepared ?? (await prepareImage(file));
-  const server = await serverOcr(img.stored, file.name.replace(/\.\w+$/, "") + ".jpg");
-  if (server) return { text: server, engine: "sarvam" };
-  const text = await recognizeImage(img.ocr);
-  if (!text) throw new Error("No text found");
-  return { text, engine: "tesseract" };
+  return { ...coverage, text: pageText(coverage), engine: engines.size === 1 ? [...engines][0] : "mixed" };
 }

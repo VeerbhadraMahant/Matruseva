@@ -224,6 +224,18 @@ export type Database = {
           },
         ]
       }
+      nutrition_plans: {
+        Row: { id: string; clinic_id: string; patient_id: string; hb: number | null; trimester: number | null; plan: string; source: string; reviewed_by: string; created_at: string }
+        Insert: { id?: string; clinic_id: string; patient_id: string; hb: number | null; trimester: number | null; plan: string; source: string; reviewed_by: string; created_at?: string }
+        Update: { plan?: string }
+        Relationships: []
+      }
+      document_cleanup: {
+        Row: { clinic_id: string; storage_path: string; created_at: string }
+        Insert: { clinic_id: string; storage_path: string; created_at?: string }
+        Update: { clinic_id?: string; storage_path?: string; created_at?: string }
+        Relationships: []
+      }
       documents: {
         Row: {
           care_event_id: string | null
@@ -233,6 +245,9 @@ export type Database = {
           doc_date: string | null
           doc_type: string
           id: string
+          ocr_pages: Json | null
+          ocr_reviewed_at: string | null
+          ocr_reviewed_by: string | null
           ocr_status: string
           ocr_text: string | null
           patient_id: string | null
@@ -248,6 +263,9 @@ export type Database = {
           doc_date?: string | null
           doc_type: string
           id?: string
+          ocr_pages?: Json | null
+          ocr_reviewed_at?: string | null
+          ocr_reviewed_by?: string | null
           ocr_status?: string
           ocr_text?: string | null
           patient_id?: string | null
@@ -263,6 +281,9 @@ export type Database = {
           doc_date?: string | null
           doc_type?: string
           id?: string
+          ocr_pages?: Json | null
+          ocr_reviewed_at?: string | null
+          ocr_reviewed_by?: string | null
           ocr_status?: string
           ocr_text?: string | null
           patient_id?: string | null
@@ -462,6 +483,8 @@ export type Database = {
       }
       patients: {
         Row: {
+          asha_name: string | null
+          asha_phone: string | null
           address: string | null
           age: number | null
           alt_phone: string | null
@@ -492,6 +515,8 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          asha_name?: string | null
+          asha_phone?: string | null
           address?: string | null
           age?: number | null
           alt_phone?: string | null
@@ -522,6 +547,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          asha_name?: string | null
+          asha_phone?: string | null
           address?: string | null
           age?: number | null
           alt_phone?: string | null
@@ -1015,6 +1042,12 @@ export type Database = {
       }
     }
     Functions: {
+      assign_document_atomic: {
+        Args: { p_document_id: string; p_patient_id: string; p_doc_type: string; p_doc_date: string | null; p_care_event_id: string | null }
+        Returns: undefined
+      }
+      update_patient_and_schedule: { Args: { p_patient_id: string; p_expected_updated_at: string; p_changes: Json }; Returns: undefined }
+      delete_document_queued: { Args: { p_document_id: string }; Returns: string }
       create_clinic_and_profile: {
         Args: { clinic_name: string; doctor_full_name: string }
         Returns: string

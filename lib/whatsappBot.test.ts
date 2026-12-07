@@ -134,3 +134,13 @@ describe("handleIncomingWhatsAppMessage - phone matching", () => {
     warn.mockRestore();
   });
 });
+
+
+describe("explicit reminder choices", () => {
+  it("does not mistake negation or free text for confirmation", async () => {
+    const { detectIntent } = await import("./whatsappBot");
+    for (const message of ["I cannot visit", "not confirmed", "yes but bleeding", "I have pain"]) expect(detectIntent(message)).toBe("fallback");
+    expect(detectIntent("1")).toBe("confirm");
+    expect(detectIntent("२")).toBe("reschedule");
+  });
+});

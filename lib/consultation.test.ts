@@ -6,7 +6,7 @@ import { joinOutputs, knownTerms, partFileName, signJobToken, summarize, verifyJ
 import type { KnownTerm } from "./deidentify";
 
 describe("job token", () => {
-  beforeEach(() => vi.stubEnv("SARVAM_API_KEY", "test-key"));
+  beforeEach(() => vi.stubEnv("CONSULT_JOB_SECRET", "a".repeat(32)));
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.useRealTimers();
@@ -27,10 +27,10 @@ describe("job token", () => {
     expect(verifyJobToken("garbage")).toBeNull();
     expect(verifyJobToken(undefined)).toBeNull();
 
-    vi.stubEnv("SARVAM_API_KEY", "rotated-key");
+    vi.stubEnv("CONSULT_JOB_SECRET", "b".repeat(32));
     expect(verifyJobToken(token)).toBeNull();
 
-    vi.stubEnv("SARVAM_API_KEY", "test-key");
+    vi.stubEnv("CONSULT_JOB_SECRET", "a".repeat(32));
     vi.useFakeTimers();
     vi.setSystemTime(Date.now() + 7 * 60 * 60 * 1000);
     expect(verifyJobToken(token)).toBeNull();
@@ -78,70 +78,36 @@ describe("partFileName", () => {
 describe("summarize", () => {
   const terms: KnownTerm[] = [{ word: "Sunita Verma", placeholder: "[PATIENT]" }];
   const segments: Segment[] = [{ speaker: "0", start: 0, text: "Sunita ji, BP 140/92, call 9845012345." }];
-  const ok = (text: string) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status: 200 });
+  const ok = (response: string) => new Response(JSON.stringify({ response, done: true, done_reason: "stop" }), { status: 200 });
+  const full = { complaints: [], history: [], findings: ["BP 140/92"], assessment: [], plan: [], advice: [], followUp: [], redFlags: [] };
   let fetchMock: ReturnType<typeof vi.fn>;
-
-  beforeEach(() => {
-    vi.stubEnv("GEMINI_API_KEY", "g-key");
-    fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-  });
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.unstubAllGlobals();
-  });
-
-  it("sends only placeholders to the model and normalises the reply", async () => {
-    fetchMock.mockResolvedValueOnce(ok(JSON.stringify({ findings: ["BP 140/92"], plan: "not a list" })));
-    const summary = await summarize(segments, terms);
+  beforeEach(() => { vi.stubEnv("LOCAL_LLM_URL", "http://127.0.0.1:11434"); fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock); });
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+  it("sends placeholders only to loopback and validates the response", async () => {
+    fetchMock.mockResolvedValueOnce(ok(JSON.stringify(full)));
+    expect(await summarize(segments, terms)).toEqual(full);
+    expect(String(fetchMock.mock.calls[0][0])).toBe("http://127.0.0.1:11434/api/generate");
     const sent = fetchMock.mock.calls[0][1].body as string;
-    expect(sent).toContain("[PATIENT]");
-    expect(sent).toContain("[PHONE]");
-    expect(sent).not.toMatch(/sunita|9845012345/i);
-    expect(summary.findings).toEqual(["BP 140/92"]);
-    expect(summary.plan).toEqual([]);
+    expect(sent).toContain("[PATIENT]"); expect(sent).toContain("[PHONE]"); expect(sent).not.toMatch(/sunita|9845012345/i);
   });
-
-  it("never calls the model when an identifier survives scrubbing", async () => {
-    // "Sunitabehen" is one token the matcher misses, but the substring check catches it.
+  it("withholds identifying text", async () => {
     await expect(summarize([{ speaker: "0", start: 0, text: "Sunitabehen came" }], terms)).rejects.toThrow(/withheld/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
-
-  it("falls through to the next model on rate limits, outages and network errors", async () => {
-    fetchMock
-      .mockResolvedValueOnce(new Response("", { status: 429 }))
-      .mockRejectedValueOnce(new Error("timeout"))
-      .mockResolvedValueOnce(ok(JSON.stringify({ advice: ["rest"] })));
-    expect((await summarize(segments, terms)).advice).toEqual(["rest"]);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+  it("rejects invalid JSON or fields and never switches to a cloud service", async () => {
+    fetchMock.mockResolvedValueOnce(ok(JSON.stringify({ ...full, plan: "not a list" }))).mockResolvedValueOnce(ok("not json"));
+    await expect(summarize(segments, terms)).rejects.toThrow(); await expect(summarize(segments, terms)).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
-
-  it("reports the rate limit when every model fails", async () => {
-    fetchMock.mockResolvedValue(new Response("", { status: 429 }));
-    await expect(summarize(segments, terms)).rejects.toThrow(/rate limit/);
-  });
-
-  it("tries the next model after a reply that is not JSON, and refuses without a key", async () => {
-    fetchMock.mockResolvedValueOnce(ok("not json")).mockResolvedValueOnce(ok(JSON.stringify({ plan: ["iron"] })));
-    expect((await summarize(segments, terms)).plan).toEqual(["iron"]);
-    fetchMock.mockResolvedValue(ok("not json"));
-    await expect(summarize(segments, terms)).rejects.toThrow(/not valid/);
-    vi.stubEnv("GEMINI_API_KEY", "");
-    await expect(summarize(segments, terms)).rejects.toThrow(/not configured/);
+  it("fails closed on outage and non-loopback configuration", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("", { status: 503 }));
+    await expect(summarize(segments, terms)).rejects.toThrow();
+    vi.stubEnv("LOCAL_LLM_URL", "https://example.com");
+    await expect(summarize(segments, terms)).rejects.toThrow(); expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("knownTerms", () => {
-  beforeEach(() => {
-    vi.stubEnv("SARVAM_API_KEY", "test-key");
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ transliterated_text: "x" }), { status: 200 })));
-  });
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.unstubAllGlobals();
-  });
-
   it("keeps only distinctive address words and strips the doctor title", async () => {
     const terms = await knownTerms({ patientName: "Sunita Verma", doctorName: "Dr. Pooja Deshmukh", address: "Flat No. 4, Near Kothrud Road, Pune" });
     const latin = terms.filter((t) => t.word !== "x");

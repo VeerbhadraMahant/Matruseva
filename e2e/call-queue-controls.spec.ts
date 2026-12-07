@@ -52,7 +52,12 @@ for (const mobile of [false, true]) {
       for (const language of await languages.all()) {
         await language[activate]();
         await expect(language).toHaveAttribute("aria-pressed", "true");
-        await expect(rows.first().getByTitle(/Send WhatsApp reminder/)).toHaveAttribute("title", `Send WhatsApp reminder in ${await language.innerText()}`);
+        const reminder = rows.first().getByTitle(/Send WhatsApp reminder/);
+        if (process.env.NEXT_PUBLIC_ENABLE_PATIENT_SHARING === "1") {
+          await expect(reminder).toHaveAttribute("title", "Send WhatsApp reminder in " + await language.innerText());
+        } else {
+          await expect(reminder).toHaveCount(0);
+        }
       }
       const log = rows.first().getByRole("button", { name: "Log outcome" });
       await log[activate]();

@@ -95,8 +95,10 @@ export interface DemoDocumentRecord {
   created_at: string;
   patient_id: string | null;
   data_url?: string | null;
-  /** Which engine read the text (sarvam | tesseract | pdf-text). */
+  /** Which engine read the text (local | tesseract | pdf-text | mixed). */
   ocr_engine?: string | null;
+  ocr_pages?: import("./ocrPages").PageCoverage | null;
+  ocr_reviewed_at?: string | null;
 }
 
 export interface DemoNewborn {
@@ -1194,7 +1196,7 @@ export function addDemoDocument(data: {
 
 export function updateDemoDocumentOcr(
   documentId: string,
-  ocr: { status: "done" | "failed"; text?: string | null; engine?: string | null },
+  ocr: { status: "done" | "failed"; text?: string | null; engine?: string | null; coverage?: import("./ocrPages").PageCoverage },
 ): boolean {
   const store = getDemoStore();
   const doc = store.documents?.find((d) => d.id === documentId);
@@ -1202,6 +1204,7 @@ export function updateDemoDocumentOcr(
   doc.ocr_status = ocr.status;
   doc.ocr_text = ocr.text || null;
   doc.ocr_engine = ocr.engine ?? null;
+  doc.ocr_pages = ocr.coverage ?? null;
   saveDemoStore(store);
   invalidateDemoCache();
   return true;

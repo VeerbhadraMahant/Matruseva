@@ -28,6 +28,7 @@ export interface PatientDocument {
   doc_date: string | null;
   storage_path: string;
   ocr_text: string | null;
+  ocr_reviewed_at?: string | null;
   url: string | null;
   created_at: string;
 }
@@ -111,8 +112,8 @@ export function SplitScreenVisitWorkspace({
   const currentFhrAlert = fhrFlag(fhrNum);
 
   const handleCopyOcrToNotes = () => {
-    if (!currentDoc?.ocr_text) return;
-    const textSnippet = t("visits.split.ocrNotePrefix", { text: currentDoc.ocr_text.slice(0, 300) });
+    if (!currentDoc?.ocr_text || !currentDoc.ocr_reviewed_at) return;
+    const textSnippet = t("visits.split.ocrNotePrefix", { text: currentDoc.ocr_text });
     setNotes((prev) => (prev ? `${prev}\n${textSnippet}` : textSnippet));
     setCopiedOcr(true);
     setTimeout(() => setCopiedOcr(false), 1500);
@@ -288,12 +289,14 @@ export function SplitScreenVisitWorkspace({
                 <div className="flex items-center justify-between border-b border-[var(--color-border)] pb-1.5 mb-2">
                   <span className="text-[12px] font-medium text-[var(--color-foreground)] flex items-center gap-1.5">
                     <FileText size={14} className="text-[var(--color-primary)]" />
-                    {t("visits.split.ocrLayer")}
+                    {t("visits.split.ocrLayer")} {!currentDoc.ocr_reviewed_at && "— unverified; review document first"}
                   </span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={handleCopyOcrToNotes}
+                      disabled={!currentDoc.ocr_reviewed_at}
+                      title={currentDoc.ocr_reviewed_at ? undefined : "Doctor review required before inserting OCR into notes"}
                       className="inline-flex items-center gap-1 text-[11px] bg-[var(--color-primary)] text-white px-2 py-0.5 font-medium hover:bg-[var(--color-primary-hover)]"
                     >
                       {copiedOcr ? <Check size={12} /> : <ClipboardText size={12} />}
