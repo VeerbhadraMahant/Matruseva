@@ -3,7 +3,6 @@ import { defineArea } from "../define";
 // Area: the delivery (close pregnancy) dialog, including the per-baby fields.
 export const delivery = defineArea({
   en: {
-    "delivery.title": "Record delivery",
     "delivery.babyCount": "Number of babies",
     "delivery.gaAtBirth": "Gestational age at birth: {weeks} weeks",
     "delivery.babyN": "Baby {n}",
@@ -20,7 +19,6 @@ export const delivery = defineArea({
     "delivery.flag.preterm": "Preterm birth.",
   },
   hi: {
-    "delivery.title": "प्रसव दर्ज करें",
     "delivery.babyCount": "शिशुओं की संख्या",
     "delivery.gaAtBirth": "जन्म के समय गर्भावस्था: {weeks} सप्ताह",
     "delivery.babyN": "शिशु {n}",
@@ -37,7 +35,6 @@ export const delivery = defineArea({
     "delivery.flag.preterm": "समय से पहले जन्म।",
   },
   mr: {
-    "delivery.title": "प्रसूती नोंदवा",
     "delivery.babyCount": "बाळांची संख्या",
     "delivery.gaAtBirth": "जन्माच्या वेळी गर्भधारणेचा कालावधी: {weeks} आठवडे",
     "delivery.babyN": "बाळ {n}",

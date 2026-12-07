@@ -38,10 +38,6 @@ export const calls = defineArea({
     "calls.toolbar.bot": "WhatsApp bot",
     "calls.toolbar.botTitle": "Open WhatsApp Business Bot Simulator to test 2-way patient conversations",
     "calls.toolbar.language": "Message language",
-    "calls.swipe.hint": "Swipe: Right for Call · Left for WhatsApp",
-    "calls.swipe.lang": "WA: {lang}",
-    "calls.swipe.call": "Call & Log",
-    "calls.swipe.whatsapp": "WA ({lang})",
 
     "calls.select.all": "Select all in queue ({count})",
     "calls.select.allAria": "Select all patients in this list",
@@ -63,8 +59,6 @@ export const calls = defineArea({
     "calls.card.attempts_other": "{count} attempts in 30d",
     "calls.card.call": "Call",
     "calls.card.whatsappTitle": "Send WhatsApp reminder in {lang}",
-    "calls.card.botTitle": "Test 2-way automated WhatsApp Bot for this patient",
-    "calls.card.botAria": "Open WhatsApp bot simulator for {name}",
     "calls.card.logOutcome": "Log outcome",
 
     "calls.quick.titleCall": "Log call with {name}",
@@ -177,10 +171,6 @@ export const calls = defineArea({
     "calls.toolbar.bot": "WhatsApp बॉट",
     "calls.toolbar.botTitle": "मरीज़ों से दो-तरफ़ा बातचीत जाँचने के लिए WhatsApp बिज़नेस बॉट सिम्युलेटर खोलें",
     "calls.toolbar.language": "संदेश की भाषा",
-    "calls.swipe.hint": "स्वाइप: दाएँ – कॉल · बाएँ – WhatsApp",
-    "calls.swipe.lang": "WhatsApp: {lang}",
-    "calls.swipe.call": "कॉल + दर्ज",
-    "calls.swipe.whatsapp": "WhatsApp ({lang})",
 
     "calls.select.all": "सूची में सभी चुनें ({count})",
     "calls.select.allAria": "इस सूची के सभी मरीज़ चुनें",
@@ -202,8 +192,6 @@ export const calls = defineArea({
     "calls.card.attempts_other": "30 दिन में {count} प्रयास",
     "calls.card.call": "कॉल करें",
     "calls.card.whatsappTitle": "{lang} में WhatsApp रिमाइंडर भेजें",
-    "calls.card.botTitle": "इस मरीज़ के लिए दो-तरफ़ा स्वचालित WhatsApp बॉट जाँचें",
-    "calls.card.botAria": "{name} के लिए WhatsApp बॉट सिम्युलेटर खोलें",
     "calls.card.logOutcome": "परिणाम दर्ज करें",
 
     "calls.quick.titleCall": "{name} के साथ कॉल दर्ज करें",
@@ -316,10 +304,6 @@ export const calls = defineArea({
     "calls.toolbar.bot": "WhatsApp बॉट",
     "calls.toolbar.botTitle": "रुग्णांशी दुतर्फा संवाद तपासण्यासाठी WhatsApp बिझनेस बॉट सिम्युलेटर उघडा",
     "calls.toolbar.language": "संदेशाची भाषा",
-    "calls.swipe.hint": "स्वाइप: उजवीकडे – कॉल · डावीकडे – WhatsApp",
-    "calls.swipe.lang": "WhatsApp: {lang}",
-    "calls.swipe.call": "कॉल + नोंद",
-    "calls.swipe.whatsapp": "WhatsApp ({lang})",
 
     "calls.select.all": "यादीतील सर्व निवडा ({count})",
     "calls.select.allAria": "या यादीतील सर्व रुग्ण निवडा",
@@ -341,8 +325,6 @@ export const calls = defineArea({
     "calls.card.attempts_other": "30 दिवसांत {count} प्रयत्न",
     "calls.card.call": "कॉल करा",
     "calls.card.whatsappTitle": "{lang} मध्ये WhatsApp आठवण पाठवा",
-    "calls.card.botTitle": "या रुग्णासाठी दुतर्फा स्वयंचलित WhatsApp बॉट तपासा",
-    "calls.card.botAria": "{name} यांच्यासाठी WhatsApp बॉट सिम्युलेटर उघडा",
     "calls.card.logOutcome": "निकाल नोंदवा",
 
     "calls.quick.titleCall": "{name} यांच्याशी झालेला कॉल नोंदवा",
