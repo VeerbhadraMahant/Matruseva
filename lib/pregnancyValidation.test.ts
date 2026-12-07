@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { invalidVisitDateFields, lmpField } from "./pregnancy";
+import { invalidVisitDateFields, lmpField, lmpTooOld } from "./pregnancy";
 
 const t = ((key: string) => key) as Parameters<typeof lmpField>[0];
 const today = "2026-12-07";
@@ -21,6 +21,13 @@ describe("lmpField", () => {
     // 44w6d old = 314 days before today
     expect(msg("2026-01-27")).toBeNull();
     expect(msg("2026-01-26")).toBe("patients.new.lmpTooOld");
+  });
+  it("skipTooOld lets an old LMP through but still rejects a future one", () => {
+    const r = (v: string) => lmpField(t, today, true).safeParse(v).success;
+    expect(r("2025-01-01")).toBe(true);
+    expect(r("2026-12-08")).toBe(false);
+    expect(lmpTooOld("2025-01-01", today)).toBe(true);
+    expect(lmpTooOld("2026-01-27", today)).toBe(false);
   });
   it("rejects a malformed date", () => {
     expect(msg("not-a-date")).toBe("patients.error.lmpInvalid");

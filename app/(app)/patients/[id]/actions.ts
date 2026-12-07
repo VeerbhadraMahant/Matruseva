@@ -13,7 +13,7 @@ import { formatDate, parseLocalDate } from "@/lib/format";
 import { closeDemoPregnancy, getDemoPatientDetail, getDemoStore, markDemoCareEventDone, undoDemoCareEvent, recordDemoVisit, updateDemoPatient } from "@/lib/demo-data";
 import { isDuplicateRequest } from "@/lib/idempotency";
 import { BIRTH_VACCINES, buildPostnatalVisits, gestationalWeeksAtBirth, newbornInputSchema } from "@/lib/postnatal";
-import { eddFromLmp, invalidVisitDateFields, lmpField } from "@/lib/pregnancy";
+import { eddFromLmp, invalidVisitDateFields, lmpField, lmpTooOld } from "@/lib/pregnancy";
 import { parseQuestionnaireForm } from "@/lib/obstetricQuestionnaire";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/messages";
@@ -362,7 +362,7 @@ export async function updatePatient(
 ): Promise<ActionResult> {
   const { t } = await getT();
   const raw = Object.fromEntries(formData.entries());
-  const parsed = updatePatientSchema.extend({ lmp: lmpField(t) }).safeParse(raw);
+  const parsed = updatePatientSchema.extend({ lmp: lmpField(t, undefined, true) }).safeParse(raw);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     if (issue?.path[0] === "lmp") return { error: issue.message };
@@ -407,7 +407,7 @@ export async function updatePatient(
   // Fetch current patient record to check if LMP or Rh changed
   const { data: currentPatient, error: fetchErr } = await supabase
     .from("patients")
-    .select("status, pregnancy_status")
+    .select("status, pregnancy_status, lmp, rh_negative")
     .eq("id", patientId)
     .single();
 
@@ -427,13 +427,17 @@ export async function updatePatient(
     currentPatient.status !== "delivered" && currentPatient.status !== "closed" &&
     currentPatient.pregnancy_status !== "delivered" && currentPatient.pregnancy_status !== "closed";
 
-  // Re-diff the schedule on every save of an open pregnancy (not only when LMP/Rh changed),
-  // so a schedule left stale by an earlier failure heals on the next save.
+  const lmpChanged = input.lmp !== currentPatient.lmp;
+  const rhChanged = input.rhNegative !== !!currentPatient.rh_negative;
+  // An old LMP is only a problem when it is being set, not when a closed mother's other fields are edited.
+  if (lmpChanged && lmpTooOld(input.lmp)) return { error: t("patients.new.lmpTooOld") };
+
+  // Only rebuild the schedule when LMP or Rh changed; otherwise a phone edit would skip overdue visits.
   let toUpdateDates: { template_item_id: string; due_from: string; due_to: string; skipped_reason: string | null }[] = [];
   let toSkip: string[] = [];
   let toInsert: Json[] = [];
 
-  if (pregnancyOpen) {
+  if (pregnancyOpen && (lmpChanged || rhChanged)) {
     const { data: template } = await supabase
       .from("schedule_templates")
       .select("id")

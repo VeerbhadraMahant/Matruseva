@@ -71,12 +71,16 @@ export function dateAtWeek(lmp: Date, weeks: number): Date {
 }
 
 /** Shared LMP rule for create and edit: valid date, not in the future (IST), at most 44 completed weeks old. */
-export function lmpField(t: Translator, todayIso = toISODate(todayInClinicTimezone())) {
+export function lmpTooOld(lmp: string, todayIso = toISODate(todayInClinicTimezone())): boolean {
   const [y, m, d] = todayIso.split("-").map(Number);
-  const oldestIso = toISODate(addDays(new Date(y, m - 1, d), -(44 * 7 + 6)));
+  return lmp < toISODate(addDays(new Date(y, m - 1, d), -(44 * 7 + 6)));
+}
+
+/** Edit passes skipTooOld and applies lmpTooOld itself only when the LMP changed (a closed mother's stored LMP is old). */
+export function lmpField(t: Translator, todayIso = toISODate(todayInClinicTimezone()), skipTooOld = false) {
   return z.iso.date(t("patients.error.lmpInvalid"))
     .refine((v) => v <= todayIso, { message: t("patients.error.lmpFuture") })
-    .refine((v) => v >= oldestIso, { message: t("patients.new.lmpTooOld") });
+    .refine((v) => skipTooOld || !lmpTooOld(v, todayIso), { message: t("patients.new.lmpTooOld") });
 }
 
 /** Visit date fields that break the rules: visit not after today (IST), next visit not before the visit. */
