@@ -4,8 +4,8 @@
  *
  * Layers:
  *  1. Known identifiers from the record (patient/doctor names, address words),
- *     matched in Latin and Devanagari. Cross-script matching relies on the
- *     caller passing Devanagari transliterations of each term. Latin words are
+ *     matched in Latin and Devanagari. A conservative consonant key also
+ *     recognises some names across scripts. Latin words are
  *     compared after folding spelling variants (Suneeta / Sunita, Deshmukh /
  *     Desmuk); Devanagari words by consonant skeleton (सुनीता / सुनित).
  *  2. Patterns: phone / Aadhaar / any long digit run, email addresses.
@@ -28,6 +28,18 @@ const DEVANAGARI_MARKS = /[ऀ-ःऺ-ॏॕ-ॗॢॣ]/g;
 // Independent Devanagari vowels carry no consonant information either.
 const DEVANAGARI_VOWELS = /[ऄ-औॠॡॲ-ॷ]/g;
 const DEVANAGARI_DIGITS = /[०-९]/g;
+const DEVANAGARI = /[ऀ-ॿ]/;
+const DEVANAGARI_CONSONANTS: Record<string, string> = {
+  क: "k", ख: "k", ग: "g", घ: "g", ङ: "n", च: "c", छ: "c", ज: "j", झ: "j", ञ: "n",
+  ट: "t", ठ: "t", ड: "d", ढ: "d", ण: "n", त: "t", थ: "t", द: "d", ध: "d", न: "n",
+  प: "p", फ: "p", ब: "b", भ: "b", म: "m", य: "y", र: "r", ल: "l", व: "v", ळ: "l",
+  श: "s", ष: "s", स: "s", ह: "h", क़: "k", ख़: "k", ग़: "g", ज़: "z", ड़: "d", ढ़: "d", फ़: "f",
+};
+const DEVANAGARI_VOWEL_KEY: Record<string, string> = {
+  "अ": "a", "आ": "a", "ा": "a", "इ": "i", "ई": "i", "ि": "i", "ी": "i",
+  "उ": "u", "ऊ": "u", "ु": "u", "ू": "u", "ए": "e", "ऐ": "e", "े": "e", "ै": "e",
+  "ओ": "o", "औ": "o", "ो": "o", "ौ": "o", "ॉ": "o",
+};
 
 /**
  * Match key for a word. Devanagari: consonant skeleton (vowel signs vary in
@@ -39,7 +51,7 @@ const DEVANAGARI_DIGITS = /[०-९]/g;
  */
 export function skeleton(word: string): string {
   const w = word.normalize("NFC").toLowerCase();
-  if (/[ऀ-ॿ]/.test(w)) return w.replace(DEVANAGARI_MARKS, "").replace(DEVANAGARI_VOWELS, "");
+  if (DEVANAGARI.test(w)) return w.replace(DEVANAGARI_MARKS, "").replace(DEVANAGARI_VOWELS, "");
   const folded = w
     .replace(/([^aeiou])h/g, "$1")
     .replace(/ee|ea/g, "i")
@@ -50,6 +62,21 @@ export function skeleton(word: string): string {
   if (first < 0) return folded;
   const key = folded.slice(0, first + 1) + folded.slice(first + 1).replace(/[aeiou]+/g, "a");
   return (key.length > 3 ? key.replace(/a$/, "") : key).replace(/(.)\1+/g, "$1");
+}
+
+function crossScriptKey(word: string): string | null {
+  let consonants: string;
+  let firstVowel: string;
+  if (DEVANAGARI.test(word)) {
+    consonants = [...skeleton(word)].map((char) => DEVANAGARI_CONSONANTS[char] ?? "").join("");
+    const firstSyllable = word.match(/[अ-औ]|[क-हळक़-फ़][ा-ौ]?/u)?.[0];
+    firstVowel = DEVANAGARI_VOWEL_KEY[firstSyllable?.at(-1) ?? ""] ?? "a";
+  } else {
+    const latin = skeleton(word);
+    consonants = latin.replace(/[aeiou]/g, "").replace(/w/g, "v");
+    firstVowel = latin.match(/[aeiou]/)?.[0] ?? "";
+  }
+  return consonants.length >= 3 ? `${firstVowel}:${consonants}` : null;
 }
 
 function toAsciiDigits(text: string): string {
@@ -65,15 +92,25 @@ const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 function buildMatcher(terms: KnownTerm[]) {
   const fuzzy = new Map<string, Placeholder>();
   const exact = new Map<string, Placeholder>();
+  const latinAliases = new Map<string, Placeholder>();
   for (const { word, placeholder } of terms) {
     for (const part of word.match(WORD) ?? []) {
       const sk = skeleton(part);
+      if (!DEVANAGARI.test(part)) {
+        const alias = crossScriptKey(part);
+        if (alias) latinAliases.set(alias, placeholder);
+      }
       // Very short keys ("Om", a one-consonant Devanagari name) would match ordinary words, so they must match exactly.
-      if (sk.length >= (/[ऀ-ॿ]/.test(part) ? 2 : 3)) fuzzy.set(sk, placeholder);
+      if (sk.length >= (DEVANAGARI.test(part) ? 2 : 3)) fuzzy.set(sk, placeholder);
       else if (part.length >= 2) exact.set(part.normalize("NFC").toLowerCase(), placeholder);
     }
   }
-  const lookup = (t: string) => exact.get(t.normalize("NFC").toLowerCase()) ?? fuzzy.get(skeleton(t));
+  const lookup = (token: string) => {
+    const direct = exact.get(token.normalize("NFC").toLowerCase()) ?? fuzzy.get(skeleton(token));
+    if (direct || !DEVANAGARI.test(token)) return direct;
+    const alias = crossScriptKey(token);
+    return alias ? latinAliases.get(alias) : undefined;
+  };
   // Honorifics glued to names: "Sunitaji", "सुनीताजी", "Kavitatai".
   return (token: string): Placeholder | undefined => {
     const bare = token.replace(/(?:ji|jee|tai|bai|जी|ताई|बाई)$/iu, "");
@@ -90,13 +127,15 @@ export function deidentify(text: string, terms: KnownTerm[]): string {
     .replace(WORD, (token) => match(token) ?? token);
 }
 
-/**
- * Independent check on the scrubbed text (plain substring search, not the
- * tokenizer above). Non-empty result means the caller must not send the text.
- */
+/** Check the remaining text for known tokens, distinctive substrings and contact patterns. */
 export function findLeaks(scrubbed: string, terms: KnownTerm[]): string[] {
-  const haystack = toAsciiDigits(scrubbed).normalize("NFC").toLowerCase();
+  const haystack = toAsciiDigits(scrubbed).normalize("NFC").toLowerCase()
+    .replace(/\[(?:patient|doctor|place|id|phone|email)\]/g, " ");
   const leaks = [...(haystack.match(LONG_NUMBER) ?? []), ...(haystack.match(EMAIL) ?? [])];
+  const match = buildMatcher(terms);
+  for (const token of haystack.match(WORD) ?? []) {
+    if (match(token)) leaks.push(token);
+  }
   for (const { word } of terms) {
     for (const part of word.match(WORD) ?? []) {
       const p = part.normalize("NFC").toLowerCase();

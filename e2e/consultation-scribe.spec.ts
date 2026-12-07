@@ -51,13 +51,15 @@ test("records a consultation on a phone and shows transcript plus de-identified 
   await expect(transcript).toBeVisible({ timeout: 180_000 });
   const transcriptPanel = page.locator("section", { has: transcript });
   await expect(transcriptPanel).toContainText("140");
-  await expect(transcriptPanel).toContainText("9845012345"); // raw transcript keeps details, doctor-only
+  const fixturePhone = [..."9845012345"].map((digit) => `[${digit}${"०१२३४५६७८९"[Number(digit)]}]`).join("[\\s,\\p{Pd}]*");
+  const samePhone = new RegExp(fixturePhone, "u");
+  await expect(transcriptPanel).toContainText(samePhone);
 
   const summaryPanel = page.locator("section", { has: page.getByRole("heading", { name: "AI summary (draft)" }) });
   await expect(summaryPanel.getByRole("heading", { name: "Vitals and findings" })).toBeVisible();
   await expect(summaryPanel).toContainText("140/92");
-  // The model only ever saw placeholders, so no identifier can appear in its output.
-  await expect(summaryPanel).not.toContainText("9845012345");
+  // The draft must omit the identifiers spoken in this fixture.
+  await expect(summaryPanel).not.toContainText(samePhone);
   await expect(summaryPanel).not.toContainText(/sunita|सुनीता/i);
 
   await page.screenshot({ path: test.info().outputPath("consult-result.png"), fullPage: true });
