@@ -58,6 +58,17 @@ describe("deidentify", () => {
     expect(findLeaks("Call 9, 8, 4, 5, 0, 1, 2, 3, 4, 5.", terms)).toHaveLength(1);
   });
 
+  it.each([
+    ["मेरा नंबर 984512345 है. BP 140/92.", "मेरा नंबर [PHONE] है. BP 140/92."],
+    ["माझा नंबर ९८४५१२३४५ आहे.", "माझा नंबर [PHONE] आहे."],
+    ["mobile no.984512345, Hb 9.8", "mobile no.[PHONE], Hb 9.8"],
+  ])("scrubs a labeled phone number with a missed digit", (text, expected) => {
+    expect(findLeaks(text, terms)).toHaveLength(1);
+    const scrubbed = deidentify(text, terms);
+    expect(scrubbed).toBe(expected);
+    expect(findLeaks(scrubbed, terms)).toEqual([]);
+  });
+
   it("redacts a recorded Latin name spoken in Devanagari", () => {
     const record: KnownTerm[] = [{ word: "Sunita Verma", placeholder: "[PATIENT]" }];
     expect(deidentify("नमस्ते सुनीता जी, BP 140/92।", record)).toBe("नमस्ते [PATIENT] जी, BP 140/92।");

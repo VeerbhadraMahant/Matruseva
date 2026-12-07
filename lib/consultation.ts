@@ -7,6 +7,7 @@ import { z } from "zod";
 import { localGenerate } from "./localAI";
 import { transcribeClip, type SttLang } from "./localSpeech";
 export const MAX_PARTS = 20;
+const JOB_TTL_SECONDS = 6 * 60 * 60;
 export class ScribeError extends Error {}
 type JobOwner = { clinicId: string; userId: string };
 
@@ -17,13 +18,14 @@ interface TokenPayload extends JobOwner {
 }
 
 // This secret signs local job capabilities; it is not an AI API key.
-const mac = (data: string) => {
+function signingSecret(): string {
   const secret = process.env.CONSULT_JOB_SECRET;
   if (!secret || secret.length < 32) throw new ScribeError("Consultation signing secret not configured");
-  return createHmac("sha256", secret).update(data).digest();
-};
+  return secret;
+}
+const mac = (data: string) => createHmac("sha256", signingSecret()).update(data).digest();
 
-export function signJobToken(p: Omit<TokenPayload, "exp">, ttlSeconds = 6 * 60 * 60): string {
+export function signJobToken(p: Omit<TokenPayload, "exp">, ttlSeconds = JOB_TTL_SECONDS): string {
   const data = Buffer.from(JSON.stringify({ ...p, exp: Math.floor(Date.now() / 1000) + ttlSeconds })).toString("base64url");
   return `${data}.${mac(data).toString("base64url")}`;
 }
@@ -52,12 +54,18 @@ type JobStatus = { job_state: "Accepted" | "Running" | "Completed" | "Failed"; e
 type LocalJob = { expires: number; language?: SttLang; parts: Map<number, { text: string; digest: string }>; pending: Set<number>; state: JobStatus["job_state"] };
 const localGlobal = globalThis as typeof globalThis & { matrusevaLocalJobs?: Map<string, LocalJob> };
 const jobs = localGlobal.matrusevaLocalJobs ??= new Map<string, LocalJob>();
-function prune() { for (const [id, job] of jobs) if (job.expires < Date.now()) jobs.delete(id); }
+function prune() { for (const [id, job] of jobs) if (job.expires <= Date.now()) jobs.delete(id); }
 function getJob(id: string) { prune(); const job = jobs.get(id); if (!job) throw new ScribeError("Local recording expired; record again."); return job; }
 export async function createJob(language?: SttLang): Promise<string> {
   if (!process.env.LOCAL_STT_URL) throw new ScribeError("Local speech service not configured; use manual notes.");
-  prune(); if (jobs.size >= 20) throw new ScribeError("Local recorder busy");
-  const id = randomUUID(); jobs.set(id, { expires: Date.now() + 6 * 3600_000, language, parts: new Map(), pending: new Set(), state: "Accepted" }); return id;
+  signingSecret();
+  prune();
+  if (jobs.size >= 20) throw new ScribeError("Local recorder busy");
+  const id = randomUUID();
+  const ttl = JOB_TTL_SECONDS * 1000;
+  jobs.set(id, { expires: Date.now() + ttl, language, parts: new Map(), pending: new Set(), state: "Accepted" });
+  setTimeout(() => jobs.delete(id), ttl).unref();
+  return id;
 }
 export function partFileName(index: number, mimeType: string): string {
   const ext = mimeType.includes("mp4") ? "mp4" : mimeType.includes("ogg") ? "ogg" : mimeType.includes("wav") ? "wav" : "webm";
@@ -70,7 +78,11 @@ export async function uploadPart(jobId: string, fileName: string, audio: ArrayBu
   const existing = job.parts.get(index);
   if (existing) { if (existing.digest !== digest) throw new ScribeError("Recording part changed"); return; }
   job.pending.add(index);
-  try { const text = await transcribeClip(new Blob([audio], { type: mimeType }), mimeType, job.language); if (!text) throw new ScribeError("No speech read in part; retry"); job.parts.set(index, { text, digest }); }
+  try {
+    const text = await transcribeClip(new Blob([audio], { type: mimeType }), mimeType, job.language);
+    if (!text) throw new ScribeError("No speech read in part; retry");
+    getJob(jobId).parts.set(index, { text, digest });
+  }
   finally { job.pending.delete(index); }
 }
 export async function startJob(jobId: string, expectedParts: number): Promise<void> {

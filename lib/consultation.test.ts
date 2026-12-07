@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { joinOutputs, knownTerms, partFileName, signJobToken, summarize, verifyJobToken, type Segment } from "./consultation";
+import { createJob, getJobStatus, joinOutputs, knownTerms, partFileName, signJobToken, summarize, uploadPart, verifyJobToken, type Segment } from "./consultation";
 import type { KnownTerm } from "./deidentify";
 
 describe("job token", () => {
@@ -78,6 +78,36 @@ describe("partFileName", () => {
     expect(partFileName(0, "audio/webm;codecs=opus")).toBe("0.webm");
     expect(partFileName(3, "audio/mp4")).toBe("3.mp4");
     expect(partFileName(1, "audio/ogg;codecs=opus")).toBe("1.ogg");
+  });
+});
+
+describe("consultation job retention", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubEnv("LOCAL_STT_URL", "http://127.0.0.1:11434");
+    vi.stubEnv("CONSULT_JOB_SECRET", "a".repeat(32));
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("rejects a transcription that finishes after the job has expired", async () => {
+    let finish: (response: Response) => void = () => { throw new Error("Transcription did not start"); };
+    vi.stubGlobal("fetch", () => new Promise<Response>((resolve) => { finish = resolve; }));
+    const job = await createJob("en-IN");
+    const result = uploadPart(job, "0.wav", new Uint8Array([1]).buffer, "audio/wav");
+    const rejected = expect(result).rejects.toThrow(/recording expired/i);
+    await vi.advanceTimersByTimeAsync(6 * 60 * 60 * 1000);
+    finish(Response.json({ text: "Synthetic text transcribed after expiration" }));
+    await rejected;
+    await expect(getJobStatus(job)).rejects.toThrow(/recording expired/i);
+  });
+
+  it("requires a signing secret before reserving a recording", async () => {
+    vi.stubEnv("CONSULT_JOB_SECRET", "");
+    await expect(createJob("en-IN")).rejects.toThrow(/signing secret/);
   });
 });
 

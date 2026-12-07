@@ -87,6 +87,9 @@ function toAsciiDigits(text: string): string {
 // A dot only blocks the match when it is a decimal point ("9.8"), not sentence punctuation.
 // shortcut: space-separated readings ("FHR 146 148 150 144") also match and are scrubbed; fine for privacy, loses that series.
 const LONG_NUMBER = /(?<!\d)(?<!\d\.)\d(?:[\s,،\p{Pd}]{0,3}\d){9,}(?!\d)(?!\.\d)/gu;
+// A recognizer can drop a digit. Mask shorter digit runs only where the
+// speaker explicitly introduces a phone or contact number.
+const LABELED_PHONE = /((?:\b(?:phone|mobile|contact)(?:\s+(?:number|no))?\b|\b(?:my|your|her|his)\s+number\b|(?:फोन|फ़ोन|मोबाइल|संपर्क)(?:\s+(?:नंबर|नम्बर|क्रमांक))?|(?:मेरा|माझा|तुमचा|तुम्हारा|उसका|तिचा)\s+(?:नंबर|नम्बर|क्रमांक|number))[\s:：,.\p{Pd}]*(?:is\s+)?)\+?\d(?:[\s,،\p{Pd}]{0,3}\d){6,}(?!\d)(?!\.\d)/giu;
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 
 function buildMatcher(terms: KnownTerm[]) {
@@ -123,6 +126,7 @@ export function deidentify(text: string, terms: KnownTerm[]): string {
   const match = buildMatcher(terms);
   return toAsciiDigits(text)
     .replace(EMAIL, "[EMAIL]")
+    .replace(LABELED_PHONE, "$1[PHONE]")
     .replace(LONG_NUMBER, "[PHONE]")
     .replace(WORD, (token) => match(token) ?? token);
 }
@@ -131,7 +135,11 @@ export function deidentify(text: string, terms: KnownTerm[]): string {
 export function findLeaks(scrubbed: string, terms: KnownTerm[]): string[] {
   const haystack = toAsciiDigits(scrubbed).normalize("NFC").toLowerCase()
     .replace(/\[(?:patient|doctor|place|id|phone|email)\]/g, " ");
-  const leaks = [...(haystack.match(LONG_NUMBER) ?? []), ...(haystack.match(EMAIL) ?? [])];
+  const leaks = [
+    ...(haystack.match(LABELED_PHONE) ?? []),
+    ...(haystack.match(LONG_NUMBER) ?? []),
+    ...(haystack.match(EMAIL) ?? []),
+  ];
   const match = buildMatcher(terms);
   for (const token of haystack.match(WORD) ?? []) {
     if (match(token)) leaks.push(token);

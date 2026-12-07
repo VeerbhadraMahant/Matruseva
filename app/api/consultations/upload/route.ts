@@ -1,6 +1,7 @@
 import { boundedBody, BodyTooLargeError } from "@/lib/boundedBody";
 import { requireApiUser, apiAuthResponse } from "@/lib/auth";
 import { MAX_PARTS, ScribeError, partFileName, uploadPart, verifyJobToken } from "@/lib/consultation";
+import { loadConsultationPatient } from "@/lib/consultationAccess";
 
 // Vercel rejects function bodies over 4.5 MB; the recorder rotates parts well below this.
 const MAX_BYTES = 4_400_000;
@@ -18,6 +19,7 @@ export async function POST(request: Request) {
 
     const type = request.headers.get("content-type") ?? "";
     if (!type.startsWith("audio/")) return Response.json({ error: "Expected audio." }, { status: 415 });
+    if (!(await loadConsultationPatient(job.patientId, me))) return Response.json({ error: "Patient not found." }, { status: 404 });
 
     const audio = await boundedBody(request, MAX_BYTES);
     if (!audio.byteLength) return Response.json({ error: "Empty recording." }, { status: 400 });
