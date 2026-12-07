@@ -70,15 +70,18 @@ export function generateCounseling(
   lang: CounselingLanguage = "hi"
 ): GeneratedCounseling {
   const name = data.patientName.trim();
-  const weeks = data.gaWeeks ?? 24;
-  const month = getPregnancyMonth(weeks);
-  const trimester = data.trimester ?? (weeks <= 12 ? 1 : weeks <= 27 ? 2 : 3);
-  const hb = data.hb ?? 10.5;
-  const isAnemic = hb < 11.0;
-  const isSeverelyAnemic = hb < 7.0;
-  const bpSys = data.bpSys ?? 120;
-  const bpDia = data.bpDia ?? 80;
-  const isHighBp = bpSys >= 140 || bpDia >= 90;
+  // Never invent a clinical value: a missing weeks/Hb/BP drops its sentence instead of using a default.
+  const weeks = data.gaWeeks ?? null;
+  const month = weeks === null ? null : getPregnancyMonth(weeks);
+  const trimester = weeks === null ? null : data.trimester ?? (weeks <= 12 ? 1 : weeks <= 27 ? 2 : 3);
+  const hb = data.hb ?? null;
+  const isAnemic = hb !== null && hb < 11.0;
+  const isSeverelyAnemic = hb !== null && hb < 7.0;
+  const bpSys = data.bpSys ?? null;
+  const bpDia = data.bpDia ?? null;
+  const hasBp = bpSys !== null && bpDia !== null;
+  const isHighBp = hasBp && (bpSys >= 140 || bpDia >= 90);
+  const vitalsLine = [hasBp ? `BP: ${bpSys}/${bpDia} mmHg` : "", hb !== null ? `Hb: ${hb} g/dL` : ""].filter(Boolean).join(" · ");
   const clinic = data.clinicName || "मातृसेतु क्लिनिक";
   const customNote = data.doctorCustomNote?.trim() ? ` ${data.doctorCustomNote.trim()}` : "";
   // Only a signed public link (createListenLink) is ever put in the message.
@@ -97,7 +100,7 @@ export function generateCounseling(
 
     const greeting = `नमस्ते ${name} जी, यह संदेश ${clinic} की तरफ से आपके और आपके गर्भस्थ शिशु के स्वास्थ्य के लिए है।`;
     
-    let statusText = `आपकी गर्भावस्था का ${weeks}वां सप्ताह (${month}वां महीना) चल रहा है। इस समय शिशु का शारीरिक विकास तेजी से हो रहा है।`;
+    let statusText = weeks === null ? "इस समय शिशु का शारीरिक विकास तेजी से हो रहा है।" : `आपकी गर्भावस्था का ${weeks}वां सप्ताह (${month}वां महीना) चल रहा है। इस समय शिशु का शारीरिक विकास तेजी से हो रहा है।`;
     if (trimester === 1) {
       statusText = `आपकी गर्भावस्था का ${weeks}वां सप्ताह (${month}वां महीना) चल रहा है। यह पहला तिमाही शिशु के मुख्य अंगों के निर्माण का सबसे नाजुक समय है।`;
     } else if (trimester === 3) {
@@ -109,7 +112,7 @@ export function generateCounseling(
       medicationAdvice = `जांच में आपका हीमोग्लोबिन ${hb} g/dL पाया गया है, जो बहुत कम है। डॉक्टर द्वारा बताई गई लाल आयरन की गोलियां दिन में दो बार लें। इसे चाय या दूध के साथ न लें, बल्कि नींबू पानी या सादे पानी के साथ लें। साथ ही हरी पत्तेदार सब्जियां, पालक, गुड़ और भुना चना जरूर खाएं।`;
     } else if (isAnemic) {
       medicationAdvice = `आपका हीमोग्लोबिन ${hb} g/dL है। खून की कमी से बचने के लिए आयरन की लाल गोली रोजाना दोपहर के भोजन के 1 घंटे बाद नींबू पानी के साथ लें। कैल्शियम की सफेद गोली सुबह नाश्ते के बाद लें—याद रखें कि आयरन और कैल्शियम की गोली कभी एक साथ न लें।`;
-    } else {
+    } else if (hb !== null) {
       medicationAdvice = `आपका हीमोग्लोबिन ${hb} g/dL बहुत अच्छा और सामान्य है। इसे बनाए रखने के लिए रोजाना आयरन और कैल्शियम की गोलियां समय पर लें, और भोजन में दाल, मौसमी फल और हरी सब्जियां शामिल रखें।`;
     }
 
@@ -118,7 +121,7 @@ export function generateCounseling(
     }
 
     let fetalAdvice = `दिन भर में कम से कम 8 से 10 गिलास पानी पिएं और रोजाना दोपहर में 2 घंटे बाईं करवट (left side) लेटकर आराम करें।`;
-    if (weeks >= 24) {
+    if (weeks !== null && weeks >= 24) {
       fetalAdvice += ` भोजन के बाद शिशु की हलचल (किक) पर विशेष ध्यान दें। 2 घंटे में कम से कम 3 से 4 बार हलचल महसूस होनी चाहिए।`;
     }
 
@@ -142,8 +145,8 @@ export function generateCounseling(
 
     const whatsappMessage = `*🌸 ${clinic} — मातृत्व परामर्श संदेश 🌸*\n\n` +
       `नमस्ते *${name} जी*,\n` +
-      `🤰 *गर्भावस्था स्थिति:* ${weeks}वां सप्ताह (${month}वां महीना, T${trimester})\n` +
-      `🩺 *आज के आंकड़े:* BP: ${bpSys}/${bpDia} mmHg · Hb: ${hb} g/dL\n\n` +
+      (weeks === null ? "" : `🤰 *गर्भावस्था स्थिति:* ${weeks}वां सप्ताह (${month}वां महीना, T${trimester})\n`) +
+      (vitalsLine ? `🩺 *आज के आंकड़े:* ${vitalsLine}\n\n` : "\n") +
       `*💊 दवा व पोषण निर्देश:*\n${medicationAdvice}\n\n` +
       `*👶 शिशु की हलचल व आराम:*\n${fetalAdvice}\n\n` +
       `*⚠️ तुरंत अस्पताल आने के खतरे के लक्षण:*\n• ` + dangerSigns.join("\n• ") + `\n\n` +
@@ -174,7 +177,7 @@ export function generateCounseling(
 
     const greeting = `नमस्कार ${name} ताई, हा संदेश ${clinic} कडून आपल्या आणि आपल्या बाळाच्या चांगल्या आरोग्यासाठी आहे.`;
 
-    let statusText = `आपल्या गरोदरपणाचा ${weeks}वा आठवडा (${month}वा महिना) सुरू आहे. या काळात बाळाचा विकास वेगाने होत असतो.`;
+    let statusText = weeks === null ? "या काळात बाळाचा विकास वेगाने होत असतो." : `आपल्या गरोदरपणाचा ${weeks}वा आठवडा (${month}वा महिना) सुरू आहे. या काळात बाळाचा विकास वेगाने होत असतो.`;
     if (trimester === 1) {
       statusText = `आपल्या गरोदरपणाचा ${weeks}वा आठवडा सुरू आहे. हा पहिला त्रैमासिक काळ बाळाच्या मुख्य अवयवांच्या वाढीसाठी अत्यंत संवेदनशील असतो.`;
     } else if (trimester === 3) {
@@ -186,7 +189,7 @@ export function generateCounseling(
       medicationAdvice = `तपासणीमध्ये आपले हिमोग्लोबिन ${hb} g/dL आले आहे, जे खूप कमी आहे. डॉक्टरांनी दिलेल्या लाल रंगाच्या आयर्नच्या गोळ्या दिवसातून २ वेळा घ्या. ही गोळी चहा किंवा दुधासोबत घेऊ नका; लिंबू पाणी किंवा साध्या पाण्यासोबत घ्या. आहारात शेवग्याची पाने, पालक, गूळ आणि फुटाणे यांचा समावेश करा.`;
     } else if (isAnemic) {
       medicationAdvice = `आपले हिमोग्लोबिन ${hb} g/dL आहे. रक्त वाढवण्यासाठी लाल रंगाची आयर्नची गोळी दररोज दुपारच्या जेवणानंतर १ तासाने लिंबू पाण्यासोबत घ्या. कॅल्शियमची पांढरी गोळी सकाळी नाश्त्यानंतर घ्या. आयर्न आणि कॅल्शियमच्या गोळ्या कधीही एकत्र घेऊ नका.`;
-    } else {
+    } else if (hb !== null) {
       medicationAdvice = `आपले हिमोग्लोबिन ${hb} g/dL उत्तम आहे. हे टिकवून ठेवण्यासाठी आयर्न आणि कॅल्शियमच्या गोळ्या दररोज वेळेवर घेत राहा आणि आहारात हिरव्या पालेभाज्या, डाळी आणि फळे खा.`;
     }
 
@@ -195,7 +198,7 @@ export function generateCounseling(
     }
 
     let fetalAdvice = `दिवसातून किमान ८ ते १० ग्लास पाणी प्या आणि दुपारी २ तास डाव्या कुशीवर झोपून विश्रांती घ्या.`;
-    if (weeks >= 24) {
+    if (weeks !== null && weeks >= 24) {
       fetalAdvice += ` जेवणानंतर बाळाच्या हालचालींकडे (किक) लक्ष द्या. २ तासांत किमान ३ ते ४ वेळा हालचाल जाणवली पाहिजे.`;
     }
 
@@ -219,8 +222,8 @@ export function generateCounseling(
 
     const whatsappMessage = `*🌸 ${clinic} — मातृत्व आरोग्य सल्ला 🌸*\n\n` +
       `नमस्कार *${name} ताई*,\n` +
-      `🤰 *गरोदरपणाची स्थिती:* ${weeks}वा आठवडा (${month}वा महिना, T${trimester})\n` +
-      `🩺 *आजची तपासणी:* BP: ${bpSys}/${bpDia} mmHg · Hb: ${hb} g/dL\n\n` +
+      (weeks === null ? "" : `🤰 *गरोदरपणाची स्थिती:* ${weeks}वा आठवडा (${month}वा महिना, T${trimester})\n`) +
+      (vitalsLine ? `🩺 *आजची तपासणी:* ${vitalsLine}\n\n` : "\n") +
       `*💊 औषधे व पोषण सल्ला:*\n${medicationAdvice}\n\n` +
       `*👶 बाळाची हालचाल व विश्रांती:*\n${fetalAdvice}\n\n` +
       `*⚠️ तात्काळ दवाखान्यात येण्याची धोक्याची लक्षणे:*\n• ` + dangerSigns.join("\n• ") + `\n\n` +
@@ -251,7 +254,7 @@ export function generateCounseling(
 
     const greeting = `નમસ્તે ${name} બહેન, આ સંદેશ ${clinic} તરફથી તમારા અને તમારા આવનાર બાળકના ઉત્તમ સ્વાસ્થ્ય માટે છે.`;
 
-    let statusText = `તમારી ગર્ભાવસ્થાનું ${weeks}મું અઠવાડિયું (${month}મો મહિનો) ચાલી રહ્યું છે. આ સમયે બાળકનો વિકાસ ઝડપથી થઈ રહ્યો છે.`;
+    let statusText = weeks === null ? "આ સમયે બાળકનો વિકાસ ઝડપથી થઈ રહ્યો છે." : `તમારી ગર્ભાવસ્થાનું ${weeks}મું અઠવાડિયું (${month}મો મહિનો) ચાલી રહ્યું છે. આ સમયે બાળકનો વિકાસ ઝડપથી થઈ રહ્યો છે.`;
     if (trimester === 1) {
       statusText = `તમારી ગર્ભાવસ્થાનું ${weeks}મું અઠવાડિયું ચાલી રહ્યું છે. આ પ્રથમ ત્રણ મહિના બાળકના અંગોના નિર્માણનો ખૂબ નાજુક સમય છે.`;
     } else if (trimester === 3) {
@@ -263,7 +266,7 @@ export function generateCounseling(
       medicationAdvice = `તપાસમાં તમારું હિમોગ્લોબિન ${hb} g/dL આવ્યું છે જે ખૂબ ઓછું છે. ડૉક્ટર દ્વારા આપેલી લાલ આયર્નની ગોળીઓ દિવસમાં ૨ વખત લો. આ ગોળી ચા કે દૂધ સાથે ન લેવી, લીંબુ પાણી અથવા સાદા પાણી સાથે લેવી. સાથે પાલક, સરગવાના પાન, ગોળ અને શેકેલા ચણા જરૂર ખાઓ.`;
     } else if (isAnemic) {
       medicationAdvice = `તમારું હિમોગ્લોબિન ${hb} g/dL છે. લોહીની ઉણપ દૂર કરવા આયર્નની લાલ ગોળી બપોરે જમ્યાના ૧ કલાક પછી લીંબુ પાણી સાથે લો. કેલ્શિયમની સફેદ ગોળી સવારે નાસ્તા પછી લો—યાદ રાખો કે આયર્ન અને કેલ્શિયમ ક્યારેય સાથે ન લેવા.`;
-    } else {
+    } else if (hb !== null) {
       medicationAdvice = `તમારું હિમોગ્લોબિન ${hb} g/dL સામાન્ય અને સરસ છે. આ જાળવી રાખવા રોજ આયર્ન અને કેલ્શિયમની ગોળીઓ સમયસર લો, અને લીલા શાકભાજી અને ફળો ખાઓ.`;
     }
 
@@ -272,7 +275,7 @@ export function generateCounseling(
     }
 
     let fetalAdvice = `દિવસમાં ૮ થી ૧૦ ગ્લાસ પાણી પીઓ અને બપોરે ૨ કલાક ડાબી બાજુ પડખું ફરીને આરામ કરો.`;
-    if (weeks >= 24) {
+    if (weeks !== null && weeks >= 24) {
       fetalAdvice += ` જમ્યા પછી બાળકની હિલચાલ પર ધ્યાન આપો. ૨ કલાકમાં ઓછામાં ઓછી ૩ થી ૪ વાર હિલચાલ થવી જોઈએ.`;
     }
 
@@ -296,8 +299,8 @@ export function generateCounseling(
 
     const whatsappMessage = `*🌸 ${clinic} — માતૃત્વ આરોગ્ય સલાહ 🌸*\n\n` +
       `નમસ્તે *${name} બહેન*,\n` +
-      `🤰 *ગર્ભાવસ્થા સ્થિતિ:* ${weeks}મું અઠવાડિયું (${month}મો મહિનો, T${trimester})\n` +
-      `🩺 *આજની તપાસ:* BP: ${bpSys}/${bpDia} mmHg · Hb: ${hb} g/dL\n\n` +
+      (weeks === null ? "" : `🤰 *ગર્ભાવસ્થા સ્થિતિ:* ${weeks}મું અઠવાડિયું (${month}મો મહિનો, T${trimester})\n`) +
+      (vitalsLine ? `🩺 *આજની તપાસ:* ${vitalsLine}\n\n` : "\n") +
       `*💊 દવા અને પોષણ માર્ગદર્શન:*\n${medicationAdvice}\n\n` +
       `*👶 બાળકની હિલચાલ અને આરામ:*\n${fetalAdvice}\n\n` +
       `*⚠️ તાત્કાલિક હોસ્પિટલ પહોંચવાના જોખમી ચિહ્નો:*\n• ` + dangerSigns.join("\n• ") + `\n\n` +
@@ -328,7 +331,7 @@ export function generateCounseling(
 
   const greeting = `Hello ${name}, this personalized care guidance is from ${clinic} for you and your baby.`;
   
-  let statusText = `You are currently at ${weeks} weeks of pregnancy (${month}th month, Trimester ${trimester}). Your baby's growth and development are progressing actively.`;
+  let statusText = weeks === null ? "Your baby's growth and development are progressing actively." : `You are currently at ${weeks} weeks of pregnancy (${month}th month, Trimester ${trimester}). Your baby's growth and development are progressing actively.`;
   if (trimester === 1) {
     statusText = `You are at ${weeks} weeks of pregnancy. The first trimester is a vital period for your baby's organ formation.`;
   } else if (trimester === 3) {
@@ -340,7 +343,7 @@ export function generateCounseling(
     medicationAdvice = `Your hemoglobin is ${hb} g/dL, which indicates severe anemia. Take your iron tablets twice daily as advised. Take iron with water or lemon juice—never with milk or tea. Add drumstick leaves (moringa), spinach, jaggery, and roasted chickpeas to your daily meals.`;
   } else if (isAnemic) {
     medicationAdvice = `Your hemoglobin is ${hb} g/dL. To rebuild healthy blood levels, take your iron tablet 1 hour after lunch with lemon water (vitamin C enhances absorption). Take your calcium tablet separately after breakfast. Never take iron and calcium at the same time.`;
-  } else {
+  } else if (hb !== null) {
     medicationAdvice = `Your hemoglobin is ${hb} g/dL, which is within the healthy range. Continue your routine iron and calcium supplements daily alongside nutrient-dense meals.`;
   }
 
@@ -349,7 +352,7 @@ export function generateCounseling(
   }
 
   let fetalAdvice = `Drink 8 to 10 glasses of clean water daily and rest on your left side for at least 2 hours every afternoon to maximize blood flow to the placenta.`;
-  if (weeks >= 24) {
+  if (weeks !== null && weeks >= 24) {
     fetalAdvice += ` Monitor fetal kick counts after meals—you should feel at least 3 to 4 distinct movements within a 2-hour window.`;
   }
 
@@ -373,8 +376,8 @@ export function generateCounseling(
 
   const whatsappMessage = `*🌸 ${clinic} — Antenatal Care Audio Guidance 🌸*\n\n` +
     `Hello *${name}*,\n` +
-    `🤰 *Pregnancy Status:* ${weeks} Weeks (${month}th Month, T${trimester})\n` +
-    `🩺 *Vitals Today:* BP: ${bpSys}/${bpDia} mmHg · Hb: ${hb} g/dL\n\n` +
+    (weeks === null ? "" : `🤰 *Pregnancy Status:* ${weeks} Weeks (${month}th Month, T${trimester})\n`) +
+    (vitalsLine ? `🩺 *Vitals Today:* ${vitalsLine}\n\n` : "\n") +
     `*💊 Medication & Diet Protocol:*\n${medicationAdvice}\n\n` +
     `*👶 Fetal Movements & Rest:*\n${fetalAdvice}\n\n` +
     `*⚠️ Immediate Danger Signs (Red Flags):*\n• ` + dangerSigns.join("\n• ") + `\n\n` +
