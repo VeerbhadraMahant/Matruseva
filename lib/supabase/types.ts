@@ -386,10 +386,10 @@ export type Database = {
           },
           {
             foreignKeyName: "newborn_vaccinations_newborn_id_fkey"
-            columns: ["newborn_id"]
+            columns: ["newborn_id", "patient_id", "clinic_id"]
             isOneToOne: false
             referencedRelation: "newborns"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "patient_id", "clinic_id"]
           },
           {
             foreignKeyName: "newborn_vaccinations_patient_id_fkey"
