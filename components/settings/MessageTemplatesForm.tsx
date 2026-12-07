@@ -12,7 +12,7 @@ import {
   type SupportedLanguage,
   type ReasonTemplates,
 } from "@/lib/whatsapp";
-import { withSuccessToast } from "@/components/Toaster";
+import { showToast } from "@/components/Toaster";
 import { useT } from "@/lib/i18n/provider";
 import type { Translator } from "@/lib/i18n/translate-client";
 
@@ -48,7 +48,16 @@ export function MessageTemplatesForm({ templates, readOnly = false }: { template
   const [activeLang, setActiveLang] = useState<SupportedLanguage>(
     templates.default_lang ?? "en"
   );
-  const [state, formAction, isPending] = useActionState(withSuccessToast(updateMessageTemplates, t("settings.templates.toast")), initialState);
+  // One action call per language; stops at the first failure so that error is the state shown.
+  const saveAll = async (prev: ActionResult, batches: FormData[]): Promise<ActionResult> => {
+    for (const fd of batches) {
+      const res = await updateMessageTemplates(prev, fd);
+      if (res.error) return res;
+    }
+    showToast(t("settings.templates.toast"));
+    return { error: null };
+  };
+  const [state, formAction, isPending] = useActionState(saveAll, initialState);
   const [isResetting, startResetTransition] = useTransition();
   const [, startSubmit] = useTransition();
   // Submit via onSubmit: React resets uncontrolled fields after an action-prop submit even on error.
@@ -66,7 +75,7 @@ export function MessageTemplatesForm({ templates, readOnly = false }: { template
       FIELDS.forEach((f) => fd.set(f.name, area(l.code, f.name).value));
       return fd;
     });
-    startSubmit(() => batches.forEach((fd) => formAction(fd)));
+    startSubmit(() => formAction(batches));
   };
   const [resetNotice, setResetNotice] = useState<string | null>(null);
 
