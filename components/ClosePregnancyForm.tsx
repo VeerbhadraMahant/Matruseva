@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import dynamic from "next/dynamic";
 import { Baby } from "@phosphor-icons/react";
 import { buttonSecondary } from "@/components/ui";
+import { LazyModalButton } from "@/components/LazyModalButton";
 import { useT } from "@/lib/i18n/provider";
 
 export interface ClosePregnancyFormProps {
@@ -23,24 +23,15 @@ const ClosePregnancyModal = dynamic(() => loadModal().then((m) => m.ClosePregnan
 
 export function ClosePregnancyForm({ patient, todayIso }: ClosePregnancyFormProps) {
   const t = useT();
-  const [isOpen, setIsOpen] = useState(false);
-
   return (
-    <>
-      <button
-        type="button"
-        onMouseEnter={() => void loadModal()}
-        onFocus={() => void loadModal()}
-        onClick={() => setIsOpen(true)}
-        className={`${buttonSecondary} gap-1.5 border-[var(--color-primary)] text-[var(--color-primary)] hover:bg-[var(--color-surface-1)]`}
-        title={t("patientDetail.closure.buttonTitle")}
-      >
-        <Baby size={16} weight="bold" />
-        <span>{t("patientDetail.closure.button")}</span>
-      </button>
-
-
-      {isOpen && <ClosePregnancyModal patient={patient} todayIso={todayIso} onClose={() => setIsOpen(false)} />}
-    </>
+    <LazyModalButton
+      preload={loadModal}
+      Modal={ClosePregnancyModal}
+      modalProps={{ patient, todayIso }}
+      icon={<Baby size={16} weight="bold" />}
+      label={t("patientDetail.closure.button")}
+      title={t("patientDetail.closure.buttonTitle")}
+      className={`${buttonSecondary} gap-1.5 border-[var(--color-primary)] text-[var(--color-primary)] hover:bg-[var(--color-surface-1)]`}
+    />
   );
 }

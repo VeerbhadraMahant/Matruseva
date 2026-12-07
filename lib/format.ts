@@ -48,11 +48,6 @@ export function formatContactDate(value: string, locale: Locale = DEFAULT_LOCALE
   });
 }
 
-/** Locale-aware number (Latin digits, Indian grouping). */
-export function formatNumber(value: number, locale: Locale = DEFAULT_LOCALE, options?: Intl.NumberFormatOptions): string {
-  return new Intl.NumberFormat(intlLocale(locale), options).format(value);
-}
-
 /**
  * "today", "in 3d", "5d ago" relative to `today`. English output is the
  * legacy compact form; hi/mr use Intl.RelativeTimeFormat (numeric: "auto").
