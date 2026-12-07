@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { handleIncomingWhatsAppMessage } from "@/lib/whatsappBot";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +15,12 @@ function hasValidSignature(rawBody: string, header: string | null, appSecret: st
   if (!header?.startsWith("sha256=")) return false;
   const expected = createHmac("sha256", appSecret).update(rawBody).digest("hex");
   return safeEqual(header.slice("sha256=".length), expected);
+}
+
+/** Deterministic UUID for a Meta message id, used as contact_log.client_request_id to drop redeliveries. */
+function messageRequestId(msgId: string): string {
+  const h = createHash("sha256").update(`whatsapp:${msgId}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
 /**
@@ -71,15 +77,17 @@ export async function POST(req: NextRequest) {
                 const result = await handleIncomingWhatsAppMessage({
                   phone: fromPhone,
                   messageText: textBody,
+                  clientRequestId: typeof msg.id === "string" ? messageRequestId(msg.id) : undefined,
                 });
 
                 // If Meta Cloud API credentials are set, send the WhatsApp reply back
-                if (process.env.WHATSAPP_API_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) {
+                if (result.replyText && process.env.WHATSAPP_API_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) {
                   try {
                     await fetch(
                       `https://graph.facebook.com/v21.0/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`,
                       {
                         method: "POST",
+                        signal: AbortSignal.timeout(5000),
                         headers: {
                           Authorization: `Bearer ${process.env.WHATSAPP_API_TOKEN}`,
                           "Content-Type": "application/json",
