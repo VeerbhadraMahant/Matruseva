@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import dynamic from "next/dynamic";
 import { SpeakerHigh } from "@phosphor-icons/react";
 import type { CounselingPatientData } from "@/lib/voiceCounselor";
 import { buttonPrimary, buttonSecondary } from "@/components/ui";
+import { LazyModalButton } from "@/components/LazyModalButton";
 import { useT } from "@/lib/i18n/provider";
 
 // Modal body is loaded on demand (first open / hover / focus) to keep it out of the page's initial JS.
@@ -17,7 +17,6 @@ export function VoiceCounselorButton({
   label,
 }: VoiceCounselorButtonProps) {
   const t = useT();
-  const [isOpen, setIsOpen] = useState(false);
 
   const buttonStyle =
     variant === "primary"
@@ -27,21 +26,15 @@ export function VoiceCounselorButton({
       : `${buttonSecondary} gap-1.5`;
 
   return (
-    <>
-      <button
-        type="button"
-        onMouseEnter={() => void loadModal()}
-        onFocus={() => void loadModal()}
-        onClick={() => setIsOpen(true)}
-        className={buttonStyle}
-        title={t("patientDetail.counselor.buttonTitle")}
-      >
-        <SpeakerHigh size={16} weight="bold" className="text-[var(--color-primary)]" aria-hidden />
-        <span>{label ?? t("patientDetail.counselor.label")}</span>
-      </button>
-
-      {isOpen && <VoiceCounselorModal data={data} onClose={() => setIsOpen(false)} />}
-    </>
+    <LazyModalButton
+      preload={loadModal}
+      Modal={VoiceCounselorModal}
+      modalProps={{ data }}
+      icon={<SpeakerHigh size={16} weight="bold" className="text-[var(--color-primary)]" aria-hidden />}
+      label={label ?? t("patientDetail.counselor.label")}
+      title={t("patientDetail.counselor.buttonTitle")}
+      className={buttonStyle}
+    />
   );
 }
 export interface VoiceCounselorButtonProps {
