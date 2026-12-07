@@ -44,6 +44,25 @@ describe("nutrition server actions", () => {
     expect(mocks.generate).not.toHaveBeenCalled();
   });
 
+  it("uses the general draft when the local model only returns a title", async () => {
+    mocks.session.mockResolvedValue({ ...doctor, isDemo: true });
+    mocks.generate.mockImplementation(async (schema) => schema.parse({ plan: "Nutrition Plan for Third Trimester" }));
+    const result = await generateNutritionDraft(patientId, { ...input, hb: 10.5, trimester: 2 });
+    expect(result).toMatchObject({ source: "general", plan: expect.stringContaining("General educational draft") });
+  });
+
+  it("keeps the local source when the model returns a substantive draft", async () => {
+    const draft = {
+      meals: "Consider a varied plate of vegetables, grains, and suitable sources of protein.",
+      preferences: "Review the patient's usual meals and available foods.",
+      restrictions: "Confirm allergies and dietary restrictions with the treating clinician.",
+    };
+    mocks.session.mockResolvedValue({ ...doctor, isDemo: true });
+    mocks.generate.mockImplementation(async (schema) => schema.parse(draft));
+    const result = await generateNutritionDraft(patientId, { ...input, hb: 10.5, trimester: 2 });
+    expect(result).toEqual({ source: "local_ai", plan: `- ${draft.meals}\n- ${draft.preferences}\n- ${draft.restrictions}` });
+  });
+
   it("requires confirmation even from a signed-in doctor", async () => {
     const result = await saveNutritionPlan(patientId, input, "Synthetic plan", "manual", false);
     expect(result.error).toContain("explicit clinical confirmation");
