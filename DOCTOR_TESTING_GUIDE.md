@@ -12,3 +12,5 @@ Use the isolated synthetic environment. Ask participating clinicians to compare 
 | OPD, postnatal, follow-up and privacy | Check doctor and staff actions with a second clinic present. Use a narrow phone, tablet and desktop. Check safe browsing on a shared device and disabled external sharing. |
 
 Clinicians should approve the actual protocols, draft wording, and translations before accepting clinical use. Obtain clinic release-owner and privacy review through the normal approval process. Send only synthetic identifiers and test evidence when reporting defects.
+
+The current local model evaluation omitted an expected vital from each of two synthetic speech trials. Use manual entry for supervised clinical acceptance. Evaluate the optional speech workflow separately with synthetic audio before enabling it in a clinic.

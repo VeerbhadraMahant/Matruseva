@@ -1,5 +1,7 @@
 # Matru Seva — second-pass verification and hardening
 
+The recovery notes below describe the original offline handoff. Use the integrated verification and disposable Supabase results at the end for the current checkout.
+
 **Release decision: NO-GO for real patient data or clinical decisions.** This is a source-level and isolated-runtime QA pass, not a launch certification. The source baseline is the uploaded `Matruseva-main.zip` with the prior cumulative `all-fixes.patch` applied. Local reconstructed Git HEAD: `2fe2ec452409671b912714320f3080f431f73ae4`; original audited remote HEAD: `86588a8c9c88acfafbeefb70585aac1531760699` (from the earlier audit, not re-fetched). The cumulative patch supersedes the prior patches. No remote push or deployment.
 
 ## Findings and source corrections in this pass
@@ -60,3 +62,27 @@ The initial production build compiled but failed type checking while a report tr
 - The Playwright browser package download was interrupted by the remote server. The installed Chrome browser was used for print evidence. The Qwen model download repeatedly stalled; Llama 3.1 was available for the structured JSON smoke test. GLM-OCR and real local speech have separate open verification gates.
 
 Local implementation commits: 8ee95ef (locked dependencies and OCR assets) and 7e1f290 (clinical safeguards and local workflows). Both use the co-author email published on the verified Madhav Zanwar GitHub account. Remote main revisions were checked again and remain at 86588a8c9c88acfafbeefb70585aac1531760699. Vercel project metadata returned HTTP 403, which prevented confirmation of main's production deployment linkage. No remote PR or deployment was created in this verification pass.
+
+## Docker-backed Supabase and production browser
+
+| Check | Observed result |
+| --- | --- |
+| Local migrations and database regressions | Supabase CLI 3.5.0 started the isolated loopback stack. PostgreSQL 17.12 applied all 22 migrations. The transactional role, OCR review, trigger and document integrity suite passed using psql with ON_ERROR_STOP. |
+| Type generation | The local project generated the public schema using `supabase gen types typescript --local --schema public`. Relevant OCR and document fields and RPC entry points were compared with the application types. |
+| Auth and private Storage | The actual APIs passed tests for password sign-in, doctor and staff membership, anonymous and cross-clinic access denial, exact-byte signed download and expiration, linked-file protection, and queued object deletion. |
+| Database restore | A complete custom-format logical dump restored into an independent database in the disposable container. The target contained 22 migration ledger rows, the synthetic clinic and the documents bucket. The initial partial restore omitted policy dependencies. A full restore as the disposable stack's PostgreSQL administrator resolved that dependency and the extension session-setting permission. |
+| Demo production browser | The first run recorded 52 passes and seven failures. The rerun after test corrections recorded 58 passes and one absent seed fixture. On a fresh disposable store the 59 enabled tests passed. The real-database golden path and the two real-speech cases are configured separately. |
+| Live OCR and print | The app's local GLM-OCR helper read both expected values from the synthetic fixture on retry. Browser Tesseract passed in English, Hindi and Marathi and preserved later mixed-PDF pages after a blank page. Production Chromium rendered the actual patient summary in one portrait A4 page and the full dossier in two. Each page was visually inspected. |
+| Local speech and LLM | Whisper tiny and base both completed the actual HTTP request but missed at least one expected structured vital. The app kept the missing reading blank. The requested Qwen weights did not finish downloading. An installed Llama 3.1 model passed the strict local JSON smoke test. |
+
+Reproducing the demo browser check requires a fresh `MATRUSETU_DEMO_STORE_PATH`, `DEMO_MODE=1`, the prepared local OCR assets, Chrome selected with `PLAYWRIGHT_CHROMIUM_CHANNEL=chrome`, and the running webpack production build. Keep the browser output and stacks' credentials outside Git. Run the golden path separately against the same machine's disposable Supabase with `DEMO_MODE=0`. The executable and its test runner each require the local Supabase values appropriate to their role.
+
+The local Supabase golden path passed after reconnecting the WSL stack. It exercised signup, clinic onboarding, synthetic intake, late-booking classification, visit recording, browser OCR, indexed search, atomic filing and care-event completion, the Today dashboard and the Calls outcome. A separate Storage API recovery restored the exported synthetic object under another private test clinic and matched its SHA-256. Five settled axe scans passed at each of 390 and 1440 pixels. Manual screen-reader and printer acceptance remain open.
+
+### Latest candidate
+
+The candidate combines the recovery through `0074c6f` with clinical and accessibility corrections in `b34077c` and browser test updates in `90c48a5`. The final fresh demo process served the webpack production build in Chromium. All 59 enabled demo browser cases passed with exit 0. The golden path skipped in demo and passed separately against real local Supabase. The remaining two opt-in browser cases require real speech. The speech-enabled Next.js startup was rejected by the desktop execution policy. The standalone local Whisper checks ran and exposed incomplete readings. The speech gates remain open.
+
+The final `npm run lint`, `npm run typecheck`, `npm test`, `npm run db:validate`, and `npm run build` commands exited 0. Vitest reported 538 tests in 42 suites. The SQL parser passed all 22 migrations. Full and production-only npm audits exited 0 and reported zero vulnerabilities. The dynamic cookies warning from the preliminary Today-page build was resolved by letting Next.js handle its request-time signals and reporting real query errors to the user.
+
+The sibling `qa-evidence` directory contains the final logs under `release-candidate-*.log`. The complete discovered Playwright case inventory is `release-browser-regression-inventory.txt` and the 42 Vitest paths are in `release-unit-regression-inventory.txt`. The production Chromium PDFs are under `release-print`. The compact summary and full dossier rendered on one and two portrait A4 pages, respectively. All three pages were visually inspected.

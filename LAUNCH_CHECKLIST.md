@@ -1,6 +1,6 @@
 # Matru Seva — local doctor-testing checklist
 
-**Not a clinical release approval.** All edits are unverified against the installed dependency versions and live SQL. Use synthetic records until all gates pass. Keep the original database untouched; take an encrypted backup, and test restore first.
+**NO-GO for clinical use.** The active gate and observed local checks are in [release readiness](RELEASE_READINESS.md). Use synthetic records for acceptance. Preserve the original database and test restoration of an encrypted backup before an approved migration.
 
 ## 1. Architecture decision
 

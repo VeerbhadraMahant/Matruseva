@@ -1,5 +1,17 @@
 # Matru Seva — pre-doctor QA audit
 
+The original report below records the findings at the audited commit. The isolated integration and follow-up results are in [QA verification](QA_VERIFICATION.md) and [release readiness](RELEASE_READINESS.md).
+
+## Integrated follow-up findings
+
+| Priority | Finding | Correction |
+| --- | --- | --- |
+| P0 | Visit-entry alert translations included fixed drug dosages and treatment instructions tied to entered measurements. | `lib/i18n/messages/visits.ts` now identifies the reading and directs staff to verification or the clinic's assessment protocol in each supported language. The visit browser test checks a critical synthetic reading. |
+| P0 | Today could display zero activity counts from failed reads and silently omit failed postnatal follow-up. | `app/(app)/today/page.tsx` now shows distinct unavailable states while preserving the worklist. Component tests cover failed and successful reads. |
+| P1 | The demo patient detail helper could return a different fixture for an unknown ID. New demo intake also stored invented demographics and visit defaults. | `lib/demo-data.ts` now returns a missing-record result and preserves unrecorded data. The synthetic seed retains explicit demonstration fixtures. |
+| P2 | The chart and dossier did not distinguish missed late-booking events from other skipped items. | The patient routes now pass the recorded reason to the chart, timeline and dossier labels. The Supabase browser case checks the ledger values and the displayed statuses. |
+| P2 | Selected obstetric button states and scrollable chart regions were inaccessible in some keyboard and screen-reader flows. | The questionnaire announces pressed state, and the patient timeline and tables expose named keyboard-focusable scroll regions. The adjusted questionnaire contrast and affected mobile surfaces passed the settled axe scans. |
+
 **Disposition: NO-GO for real patient data. Partial source audit, not completed end-to-end.**
 
 Repository: https://github.com/madhavzanwar/Matruseva ; main at `86588a8c9c88acfafbeefb70585aac1531760699` (GitHub branch/tree response). No source edits, commits, pushes, database changes or external clinical requests were made. This report is local only.
