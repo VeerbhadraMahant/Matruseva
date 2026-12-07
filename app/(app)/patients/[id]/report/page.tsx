@@ -25,6 +25,7 @@ interface CareEventRecord {
   due_from: string;
   due_to: string;
   completed_at: string | null;
+  skipped_reason: string | null;
   status: CareEventStatus;
 }
 
@@ -69,7 +70,7 @@ export default async function PatientReportPage({ params }: { params: Promise<{ 
       supabase.from("patients").select("*").eq("id", id).maybeSingle(),
       supabase
         .from("care_event_status")
-        .select("id, name, kind, due_from, due_to, completed_at, status")
+        .select("id, name, kind, due_from, due_to, completed_at, skipped_reason, status")
         .eq("patient_id", id)
         .order("due_from"),
       supabase
@@ -149,6 +150,7 @@ export default async function PatientReportPage({ params }: { params: Promise<{ 
     name: ce.name,
     kind: ce.kind,
     status: ce.status,
+    skippedReason: ce.skipped_reason,
     completedAt: ce.completed_at,
     dueTo: ce.due_to,
   }));

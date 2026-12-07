@@ -78,6 +78,7 @@ interface CareEventRecord {
   due_from: string;
   due_to: string;
   completed_at: string | null;
+  skipped_reason: string | null;
   status: CareEventStatus;
 }
 
@@ -152,7 +153,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
       supabase.from("patients").select("*").eq("id", id).maybeSingle(),
       supabase
         .from("care_event_status")
-        .select("id, name, kind, due_from, due_to, completed_at, status")
+        .select("id, name, kind, due_from, due_to, completed_at, skipped_reason, status")
         .eq("patient_id", id)
         .order("due_from"),
       supabase
@@ -222,6 +223,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
     dueFrom: ce.due_from!,
     dueTo: ce.due_to!,
     completedAt: ce.completed_at,
+    skippedReason: ce.skipped_reason,
     status: ce.status as CareEventStatus,
   }));
   const openCount = events.filter((e) => e.status === "overdue").length;
@@ -555,7 +557,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
               {events.length === 0 ? (
                 <Empty>{t("patientDetail.schedule.empty")}</Empty>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto" role="region" aria-label={t("patientDetail.panel.schedule")} tabIndex={0}>
                   <table className="w-full text-[14px]">
                     <thead>
                       <tr>
@@ -578,7 +580,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
                             {formatShortDate(e.dueFrom, locale)} – {formatShortDate(e.dueTo, locale)}
                           </td>
                           <td className={td}>
-                            <Tag tone={STATUS_TONE[e.status]}>{careStatusLabel(e.status, t)}</Tag>
+                            <Tag tone={STATUS_TONE[e.status]}>{careStatusLabel(e.status, t, e.skippedReason)}</Tag>
                             {e.status === "done" && e.completedAt && (
                               <span className="num ml-1.5 text-[12px]">{formatShortDate(e.completedAt, locale)}</span>
                             )}
@@ -600,7 +602,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
               {visitList.length === 0 ? (
                 <Empty>{t("patientDetail.visits.empty")}</Empty>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto" role="region" aria-label={t("patientDetail.panel.visits")} tabIndex={0}>
                   <table className="w-full text-[14px]">
                     <thead>
                       <tr>

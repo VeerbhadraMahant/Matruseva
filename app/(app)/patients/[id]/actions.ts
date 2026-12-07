@@ -50,7 +50,7 @@ export async function setCareEventCompletion(
   const cookieStore = await cookies();
   if (isDemoActive(cookieStore)) {
     const detail = getDemoPatientDetail(patientId);
-    const event = detail.patient.id === patientId && detail.careEvents.find((item) => item.id === careEventId);
+    const event = detail?.careEvents.find((item) => item.id === careEventId);
     if (!event || (undo ? event.completed_at !== completedAt : event.status !== "due" && event.status !== "overdue")) {
       return { error: t("patientDetail.error.markDoneFailed") };
     }
@@ -242,7 +242,7 @@ export async function closePregnancy(
   if (isDemo) {
     const demoRes = closeDemoPregnancy(
       patientId,
-      { ...data, newborns: babies, gestationalAgeWeeks: gaAt(getDemoPatientDetail(patientId).patient.lmp) },
+      { ...data, newborns: babies, gestationalAgeWeeks: gaAt(getDemoPatientDetail(patientId)?.patient.lmp) },
       me.fullName,
     );
     if (demoRes.error) return demoRes;

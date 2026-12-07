@@ -45,6 +45,7 @@ export interface ReportCareEvent {
   name: string;
   kind: string;
   status: CareEventStatus;
+  skippedReason?: string | null;
   completedAt?: string | null;
   dueTo?: string;
 }
@@ -568,7 +569,7 @@ export function OnePagePatientReport({
                         : "bg-amber-100 text-amber-800"
                     }`}
                   >
-                    {careStatusLabel(ce.status, t)}
+                    {careStatusLabel(ce.status, t, ce.skippedReason)}
                   </span>
                 </div>
               ))}

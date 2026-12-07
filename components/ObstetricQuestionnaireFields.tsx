@@ -191,6 +191,7 @@ export function ObstetricQuestionnaireFields({
                 <button
                   key={m.id}
                   type="button"
+                  aria-pressed={deliveryMode === m.id}
                   onClick={() => {
                     setDeliveryMode(m.id);
                     // Never infer a normal outcome or a pregnancy interval from delivery mode.
@@ -206,7 +207,7 @@ export function ObstetricQuestionnaireFields({
                   }`}
                 >
                   <span className="block">{m.label}</span>
-                  <span className="block text-[10px] opacity-75 mt-0.5">{m.desc}</span>
+                  <span className="mt-0.5 block text-[10px]">{m.desc}</span>
                 </button>
               ))}
             </div>
@@ -269,6 +270,7 @@ export function ObstetricQuestionnaireFields({
                 <button
                   key={loss.id}
                   type="button"
+                  aria-pressed={pregnancyLoss === loss.id}
                   onClick={() => setPregnancyLoss(loss.id)}
                   className={`p-2.5 text-left rounded-xl border text-xs transition cursor-pointer ${
                     pregnancyLoss === loss.id
@@ -299,6 +301,7 @@ export function ObstetricQuestionnaireFields({
                   <button
                     key={w.id}
                     type="button"
+                    aria-pressed={birthWeight === w.id}
                     onClick={() => setBirthWeight(w.id)}
                     className={`p-2 text-left rounded-xl border text-xs transition cursor-pointer ${
                       birthWeight === w.id
@@ -328,6 +331,7 @@ export function ObstetricQuestionnaireFields({
                   <button
                     key={int.id}
                     type="button"
+                    aria-pressed={interval === int.id}
                     onClick={() => setInterval(int.id)}
                     className={`p-2 text-left rounded-xl border text-xs transition cursor-pointer ${
                       interval === int.id

@@ -7,6 +7,8 @@ export const today = defineArea({
   en: {
     "today.welcome": "Welcome back, {name}",
     "today.loading": "Loading today",
+    "today.activityUnavailable": "Clinic activity counts are unavailable. Refresh to retry.",
+    "today.postnatalUnavailable": "Postnatal follow-up is unavailable. Refresh to retry.",
 
     // Hero
     "today.hero.title": "Patients due today",
@@ -115,6 +117,8 @@ export const today = defineArea({
   hi: {
     "today.welcome": "वापसी पर स्वागत है, {name}",
     "today.loading": "आज का दिन लोड हो रहा है",
+    "today.activityUnavailable": "क्लिनिक की गतिविधियों की संख्या उपलब्ध नहीं है। फिर से लोड करें।",
+    "today.postnatalUnavailable": "प्रसव के बाद की फ़ॉलो-अप जानकारी उपलब्ध नहीं है। फिर से लोड करें।",
 
     "today.hero.title": "आज देय मरीज़",
     "today.hero.ofActive": "कुल {total} सक्रिय गर्भावस्थाओं में से",
@@ -217,6 +221,8 @@ export const today = defineArea({
   mr: {
     "today.welcome": "पुन्हा स्वागत, {name}",
     "today.loading": "आजचा दिवस लोड होत आहे",
+    "today.activityUnavailable": "क्लिनिकच्या कामकाजाची आकडेवारी उपलब्ध नाही. पुन्हा लोड करा.",
+    "today.postnatalUnavailable": "प्रसूतीनंतरच्या पाठपुराव्याची माहिती उपलब्ध नाही. पुन्हा लोड करा.",
 
     "today.hero.title": "आज देय असलेले रुग्ण",
     "today.hero.ofActive": "एकूण {total} सक्रिय गर्भावस्थांपैकी",
