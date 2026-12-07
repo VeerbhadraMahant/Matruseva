@@ -238,7 +238,27 @@ test("signup, patient care, nutrition approval, document filing and follow-up us
   });
   expect(postnatalVisitError).toBeNull();
   await page.goto("/today");
-  await expect(page.getByRole("region", { name: "Postnatal follow-up" }).getByRole("link", { name: new RegExp(postpartumName) })).toBeVisible();
+  const postpartumLink = page.getByRole("region", { name: "Postnatal follow-up" })
+    .getByRole("link", { name: new RegExp(postpartumName) });
+  await postpartumLink.click();
+  await page.getByRole("button", { name: "Record Day 3 check" }).click();
+  const visit = page.getByRole("dialog");
+  await visit.getByLabel("Notes", { exact: true }).fill("Synthetic postnatal visit.");
+  await visit.getByRole("button", { name: "Save visit" }).click();
+  await expect(visit).toBeHidden();
+  const completed = await admin.from("postnatal_visits").select("completed_at, completed_by")
+    .eq("patient_id", postpartum?.id).eq("code", "PNC_D3").single();
+  expect(completed.error).toBeNull();
+  expect(completed.data?.completed_at).toBeTruthy();
+  expect(completed.data?.completed_by).toBe(doctor.data?.id);
+  await page.getByRole("button", { name: "View or edit Day 3 check" }).click();
+  await visit.getByLabel("Notes", { exact: true }).fill("Synthetic postnatal visit updated.");
+  await visit.getByRole("button", { name: "Save visit" }).click();
+  await expect(visit).toBeHidden();
+  const revised = await admin.from("postnatal_visits").select("completed_at, completed_by, notes")
+    .eq("patient_id", postpartum?.id).eq("code", "PNC_D3").single();
+  expect(revised.error).toBeNull();
+  expect(revised.data).toEqual({ ...completed.data, notes: "Synthetic postnatal visit updated." });
 });
 
 function isoDaysAgo(days: number): string {
