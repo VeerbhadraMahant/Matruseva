@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { createJob, getJobStatus, joinOutputs, knownTerms, partFileName, signJobToken, summarize, uploadPart, verifyJobToken, type Segment } from "./consultation";
+import { createJob, getJobStatus, knownTerms, partFileName, signJobToken, summarize, uploadPart, verifyJobToken, type Segment } from "./consultation";
 import type { KnownTerm } from "./deidentify";
 
 describe("job token", () => {
@@ -40,36 +40,6 @@ describe("job token", () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.now() + 7 * 60 * 60 * 1000);
     expect(verifyJobToken(token, payload)).toBeNull();
-  });
-});
-
-describe("joinOutputs", () => {
-  const entry = (speaker_id: string, start: number, end: number, transcript: string) => ({
-    speaker_id,
-    start_time_seconds: start,
-    end_time_seconds: end,
-    transcript,
-  });
-
-  it("keeps a single part's speaker ids and timestamps", () => {
-    const segs = joinOutputs([{ diarized_transcript: { entries: [entry("0", 0, 4, "नमस्ते"), entry("1", 4.5, 9, "BP 140/92")] } }]);
-    expect(segs).toEqual([
-      { speaker: "0", start: 0, text: "नमस्ते" },
-      { speaker: "1", start: 4.5, text: "BP 140/92" },
-    ]);
-  });
-
-  it("offsets later parts, scopes speakers per part, and falls back to the plain transcript", () => {
-    const segs = joinOutputs([
-      { diarized_transcript: { entries: [entry("0", 0, 300, "part one")] } },
-      { transcript: "part two", diarized_transcript: { entries: [] } },
-      { diarized_transcript: { entries: [entry("1", 2, 5, "  "), entry("0", 6, 8, "part three")] } },
-    ]);
-    expect(segs).toEqual([
-      { speaker: "1.0", start: 0, text: "part one" },
-      { speaker: "2.0", start: 300, text: "part two" },
-      { speaker: "3.0", start: 306, text: "part three" },
-    ]);
   });
 });
 
@@ -145,6 +115,10 @@ describe("summarize", () => {
     expect(fetchMock.mock.calls[0][1].redirect).toBe("error");
     const sent = fetchMock.mock.calls[0][1].body as string;
     expect(sent).toContain("[PATIENT]"); expect(sent).toContain("[PHONE]"); expect(sent).not.toMatch(/sunita|9845012345/i);
+  });
+  it("refuses a transcript too long for the model context without calling it", async () => {
+    await expect(summarize([{ speaker: "0", start: 0, text: "a".repeat(20_001) }], terms)).rejects.toThrow(/too long/);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
   it("withholds identifying text", async () => {
     await expect(summarize([{ speaker: "0", start: 0, text: "Sunitabehen came" }], terms)).rejects.toThrow(/withheld/);

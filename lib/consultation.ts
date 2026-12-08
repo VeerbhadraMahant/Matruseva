@@ -9,6 +9,8 @@ import { SttError, transcribeClip, type SttLang } from "./localSpeech";
 export const MAX_PARTS = 20;
 const JOB_TTL_SECONDS = 6 * 60 * 60;
 export class ScribeError extends Error {}
+// 8192-token context minus instructions and output, at roughly 2.5 chars per token for mixed Hindi/English.
+const MAX_TRANSCRIPT_CHARS = 20_000;
 type JobOwner = { clinicId: string; userId: string };
 
 interface TokenPayload extends JobOwner {
@@ -99,27 +101,6 @@ export interface Segment {
   text: string;
 }
 
-interface LegacyTranscriptOutput {
-  transcript?: string;
-  diarized_transcript?: { entries?: { transcript: string; start_time_seconds: number; end_time_seconds: number; speaker_id: string }[] };
-}
-
-/** Joins per-part outputs (in part order) into one timeline. Speaker ids are only meaningful within a part. */
-export function joinOutputs(outputs: LegacyTranscriptOutput[]): Segment[] {
-  const segments: Segment[] = [];
-  let offset = 0;
-  outputs.forEach((out, part) => {
-    const entries = out.diarized_transcript?.entries ?? [];
-    if (!entries.length && out.transcript?.trim()) entries.push({ transcript: out.transcript, start_time_seconds: 0, end_time_seconds: 0, speaker_id: "0" });
-    for (const e of entries) {
-      if (!e.transcript?.trim()) continue;
-      segments.push({ speaker: outputs.length > 1 ? `${part + 1}.${e.speaker_id}` : e.speaker_id, start: offset + e.start_time_seconds, text: e.transcript.trim() });
-    }
-    offset += entries.at(-1)?.end_time_seconds ?? 0;
-  });
-  return segments;
-}
-
 export async function downloadTranscript(jobId: string, status: JobStatus): Promise<Segment[]> {
   if (status.job_state !== "Completed") throw new ScribeError("Recording incomplete");
   return [...getJob(jobId).parts.entries()].sort((a,b) => a[0] - b[0]).map(([index, part]) => ({ speaker: `Part ${index + 1} (speaker unknown)`, start: 0, text: part.text }));
@@ -198,6 +179,7 @@ export async function summarize(segments: Segment[], terms: KnownTerm[]): Promis
       throw new ScribeError("Summary withheld: the transcript contains an unsupported writing system. Review it manually.");
     }
   }
+  if (transcript.length > MAX_TRANSCRIPT_CHARS) throw new ScribeError("Summary withheld: the transcript is too long for the local model. Review it manually.");
   const scrubbed = deidentify(transcript, terms);
   if (findLeaks(scrubbed, terms).length) throw new ScribeError("Summary withheld: personal details could not be fully removed.");
   const schema = z.object({ complaints: z.array(z.string()), history: z.array(z.string()), findings: z.array(z.string()), assessment: z.array(z.string()), plan: z.array(z.string()), advice: z.array(z.string()), followUp: z.array(z.string()), redFlags: z.array(z.string()) }).strict();

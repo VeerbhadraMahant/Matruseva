@@ -3,7 +3,7 @@
 /** Local OCR: per-page Ollama/local service with browser Tesseract fallback. */
 import { processPages, pageText, type PageCoverage } from "./ocrPages";
 
-export type OcrEngine = "local" | "tesseract" | "pdf-text" | "mixed";
+export type OcrEngine = "local" | "tesseract" | "mixed";
 export interface OcrResult extends PageCoverage {
   text: string;
   engine: OcrEngine;
@@ -155,8 +155,6 @@ async function recognizeSerial(image: Blob): Promise<{ text: string; confidence:
   return alt.text && (!best.text || alt.confidence > best.confidence) ? alt : best;
 }
 
-export async function recognizeImage(image: Blob): Promise<string> { return (await recognizeWithConfidence(image)).text; }
-
 /** Compact JPEG data URL (demo store only; server actions cap request bodies at 1 MB). */
 export async function previewDataUrl(blob: Blob, maxSide = 1400, quality = 0.7): Promise<string> {
   const bitmap = await createImageBitmap(blob);
@@ -186,23 +184,6 @@ async function openPdf(source: File | string) {
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
   return pdfjs.getDocument(typeof source === "string" ? { url: source } : { data: await source.arrayBuffer() });
-}
-
-/** Digital PDFs: read their selectable text layer. */
-export async function extractPdfText(file: File): Promise<string> {
-  const task = await openPdf(file);
-  try {
-    const doc = await task.promise;
-    const pageTexts: string[] = [];
-    for (let i = 1; i <= doc.numPages; i++) {
-      const page = await doc.getPage(i);
-      const content = await page.getTextContent();
-      pageTexts.push(content.items.map((item) => ("str" in item ? item.str : "")).join(" "));
-    }
-    return pageTexts.join("\n").trim();
-  } finally {
-    await task.destroy();
-  }
 }
 
 /** Render PDF page 1 to a data URL, `maxSide` px on the long edge. */
@@ -276,5 +257,5 @@ export async function readDocument(file: File, prepared?: PreparedImage): Promis
     const img = prepared ?? await prepareImage(file);
     coverage = await processPages(1, () => readImage(img.stored, img.ocr));
   }
-  return { ...coverage, text: pageText(coverage), engine: engines.size === 1 ? [...engines][0] : "mixed" };
+  return { ...coverage, text: pageText(coverage), engine: engines.size > 1 ? "mixed" : [...engines][0] ?? "tesseract" };
 }

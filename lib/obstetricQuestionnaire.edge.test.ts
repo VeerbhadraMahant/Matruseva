@@ -22,4 +22,12 @@ describe("questionnaireToObstetricReport edge answers", () => {
     expect(questionnaireToObstetricReport(base, 2, 1).familyHistory.familyGeneticAnomalies).not.toBe(true);
     expect(questionnaireToObstetricReport({ ...base, familyComplications: ["genetic"] }, 2, 1).familyHistory.familyGeneticAnomalies).toBe(true);
   });
+
+  it("flags scar monitoring for one previous caesarean even when the last delivery was vaginal", () => {
+    const flags = (q: ObstetricQuestionnaireData) => questionnaireToObstetricReport(q, 3, 2).derivedRiskFlags.filter((f) => f === "Previous LSCS (Scar Monitoring)");
+    expect(flags({ ...base, previousCaesareans: "1", previousDeliveryMode: "NVD" })).toHaveLength(1);
+    expect(flags({ ...base, previousCaesareans: "2+", previousDeliveryMode: "LSCS" })).toHaveLength(1);
+    expect(questionnaireToObstetricReport({ ...base, previousCaesareans: "2+" }, 3, 2).derivedRiskFlags).toContain("Two or more previous caesareans");
+    expect(flags({ ...base, previousCaesareans: "0" })).toHaveLength(0);
+  });
 });

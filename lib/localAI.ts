@@ -19,7 +19,7 @@ export async function localGenerate<T>(schema: z.ZodType<T>, format: object, pro
   if (active >= 2) throw new Error("Local inference busy");
   active++;
   try {
-    const response = await fetch(new URL("/api/generate", localLlmUrl()), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: localModelName(options.model || localModel()), prompt, images: options.images, stream: false, format, options: { temperature: 0, num_predict: 2048 }, keep_alive: "2m" }), cache: "no-store", redirect: "error", signal: AbortSignal.timeout(45_000) });
+    const response = await fetch(new URL("/api/generate", localLlmUrl()), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: localModelName(options.model || localModel()), prompt, images: options.images, stream: false, format, options: { temperature: 0, num_ctx: 8192, num_predict: 2048 }, keep_alive: "2m" }), cache: "no-store", redirect: "error", signal: AbortSignal.timeout(45_000) });
     if (!response.ok) throw new Error("Local inference unavailable");
     const body = z.object({ response: z.string(), done: z.literal(true), done_reason: z.string().optional() }).parse(await response.json());
     if (body.done_reason && body.done_reason !== "stop") throw new Error("Local inference incomplete");
