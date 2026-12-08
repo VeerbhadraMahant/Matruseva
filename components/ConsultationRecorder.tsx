@@ -80,7 +80,7 @@ async function uploadPart(token: string, part: Part): Promise<void> {
         return;
       }
       part.error = body?.error;
-      if (res.status < 500 && !res.ok) break; // retrying won't fix a rejected part
+      if ((res.status < 500 && res.status !== 429) || res.status === 504) break;
     } catch {
       part.error = "Network error while uploading. Check the connection.";
     }

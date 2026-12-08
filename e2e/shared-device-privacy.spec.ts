@@ -39,24 +39,52 @@ test("a shared browser discards foreign offline drafts and clears the current dr
   await page.goto("/manifest.webmanifest");
   expect(await storedQueueCount(page, "synthetic-previous-user")).toBe(1);
   await demoSignIn(page);
+  const patientPath = `/patients/${PATIENT}`;
+  await page.addInitScript(() => {
+    addEventListener("pageshow", () => {
+      if (sessionStorage.getItem("qa-check-history") && document.body.innerText.includes("Pooja Deshmukh")) {
+        sessionStorage.setItem("qa-stale-chart", "1");
+      }
+    });
+  });
+  await page.goto(`${patientPath}?history=qa`);
+  const chart = await page.goto(patientPath);
+  await expect(page.getByRole("heading", { name: "Pooja Deshmukh", exact: true })).toBeVisible();
+  expect(chart?.headers()["cache-control"]).toContain("no-store");
+  const routeData = await page.evaluate(async (path) => {
+    const response = await fetch(path, { headers: { RSC: "1" } });
+    return {
+      cacheControl: response.headers.get("cache-control"),
+      contentType: response.headers.get("content-type"),
+      includesPatient: (await response.text()).includes("Pooja Deshmukh"),
+    };
+  }, patientPath);
+  expect(routeData.contentType).toContain("text/x-component");
+  expect(routeData.cacheControl).toContain("no-store");
+  expect(routeData.includesPatient).toBe(true);
   await expect.poll(() => storedQueueCount(page)).toBe(0);
   expect(await storedQueueCount(page, "demo-doctor-id")).toBe(1);
 
   const signOut = page.getByRole("button", { name: "Sign out", exact: true }).first();
   page.once("dialog", (dialog) => dialog.dismiss());
   await signOut.click();
-  await expect(page).toHaveURL(/\/today$/);
+  await expect(page).toHaveURL(new RegExp(`${patientPath}$`));
   expect(await storedQueueCount(page)).toBe(1);
 
   page.once("dialog", (dialog) => dialog.accept());
   await signOut.click();
   await expect(page).toHaveURL(/\/login$/);
   expect(await storedQueueCount(page)).toBe(0);
-  await page.goto(`/patients/${PATIENT}`);
+  await page.evaluate(() => sessionStorage.setItem("qa-check-history", "1"));
+  await page.goBack();
+  await expect(page).toHaveURL(/\/login(?:\?|$)/);
+  await expect(page.getByRole("heading", { name: "Pooja Deshmukh", exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem("qa-stale-chart"))).toBeNull();
+  await page.goto(patientPath);
   await expect(page).toHaveURL(/\/login(?:\?|$)/);
 });
 
-test("the production service worker removes the retired page cache and leaves patient navigation uncached", async ({ page }) => {
+test("the production service worker removes the retired cache and shows the offline notice instead of a patient chart", async ({ page, context }) => {
   await page.goto("/manifest.webmanifest");
   await page.evaluate(async () => {
     const oldCache = await caches.open("pages");
@@ -69,4 +97,15 @@ test("the production service worker removes the retired page cache and leaves pa
   await page.goto(patientPath);
   await expect(page.getByRole("heading", { name: "Pooja Deshmukh", exact: true })).toBeVisible();
   expect(await page.evaluate(async (path) => Boolean(await caches.match(path)), patientPath)).toBe(false);
+
+  await context.setOffline(true);
+  try {
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "You're offline", exact: true })).toBeVisible();
+    await expect(page.getByText("Pooja Deshmukh", { exact: true })).toHaveCount(0);
+  } finally {
+    await context.setOffline(false);
+  }
+  await page.goto(patientPath, { waitUntil: "commit" });
+  await expect(page.getByRole("heading", { name: "Pooja Deshmukh", exact: true })).toBeVisible();
 });

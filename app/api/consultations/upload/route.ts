@@ -2,14 +2,18 @@ import { boundedBody, BodyTooLargeError } from "@/lib/boundedBody";
 import { requireApiUser, apiAuthResponse } from "@/lib/auth";
 import { MAX_PARTS, ScribeError, partFileName, uploadPart, verifyJobToken } from "@/lib/consultation";
 import { loadConsultationPatient } from "@/lib/consultationAccess";
+import { isConsultationRecordingEnabled } from "@/lib/consultationConfig";
+import { SttError } from "@/lib/localSpeech";
 
 // Vercel rejects function bodies over 4.5 MB; the recorder rotates parts well below this.
 const MAX_BYTES = 4_400_000;
 
 /** Receives one recorded audio part and processes it through the local transcription service. */
 export async function POST(request: Request) {
+  if (!isConsultationRecordingEnabled()) return Response.json({ error: "Consultation recording is unavailable." }, { status: 404 });
   try {
     const me = await requireApiUser();
+    if (!me.isDemo) return Response.json({ error: "Consultation recording is unavailable." }, { status: 404 });
     const job = verifyJobToken(request.headers.get("x-consult-token"), me);
     if (!job) return Response.json({ error: "Recording session expired." }, { status: 403 });
 
@@ -31,7 +35,12 @@ export async function POST(request: Request) {
     if (e instanceof BodyTooLargeError) return Response.json({ error: "Recording part too large." }, { status: 413 });
     const auth = apiAuthResponse(e);
     if (auth) return auth;
-    if (e instanceof ScribeError) return Response.json({ error: e.message }, { status: 502 });
+    if (e instanceof SttError) {
+      if (e.code === "timeout") return Response.json({ error: "Local transcription timed out. Use manual notes or try a shorter recording." }, { status: 504 });
+      if (e.code === "busy") return Response.json({ error: "Local transcription is busy. Try again shortly." }, { status: 429 });
+      return Response.json({ error: "Local transcription could not read the recording. Use manual notes or try again." }, { status: 422 });
+    }
+    if (e instanceof ScribeError) return Response.json({ error: "The recording part could not be accepted. Start a new recording or use manual notes." }, { status: 422 });
     console.error("Local consultation upload failed");
     return Response.json({ error: "Upload failed." }, { status: 500 });
   }

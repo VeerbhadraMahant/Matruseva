@@ -3,6 +3,7 @@
 import { unstable_rethrow } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { loadConsultationPatient } from "@/lib/consultationAccess";
+import { isConsultationRecordingEnabled } from "@/lib/consultationConfig";
 import { STT_LANGS, type SttLang } from "@/lib/localSpeech";
 import {
   ScribeError,
@@ -31,7 +32,9 @@ function message(e: unknown): string {
 }
 
 async function authorize(token: string) {
+  if (!isConsultationRecordingEnabled()) throw new ScribeError("Consultation recording is unavailable. Enter notes manually.");
   const me = await getCurrentUser();
+  if (!me.isDemo) throw new ScribeError("Consultation recording is unavailable. Enter notes manually.");
   const job = verifyJobToken(token, me);
   if (!job) throw new ScribeError("This recording session has expired. Please record again.");
   return { me, job };
@@ -39,7 +42,9 @@ async function authorize(token: string) {
 
 export async function startConsultation(patientId: string, consent: boolean, language?: SttLang): Promise<{ token: string } | { error: string }> {
   try {
+    if (!isConsultationRecordingEnabled()) return { error: "Consultation recording is unavailable. Enter notes manually." };
     const me = await getCurrentUser();
+    if (!me.isDemo) return { error: "Consultation recording is unavailable. Enter notes manually." };
     if (consent !== true) return { error: "Patient consent is required before recording." };
     if (language !== undefined && !STT_LANGS.includes(language)) return { error: "Choose a supported recording language." };
     if (typeof patientId !== "string" || !(await loadConsultationPatient(patientId, me))) return { error: "Patient not found." };

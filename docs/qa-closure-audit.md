@@ -30,3 +30,11 @@ Remaining coverage includes manual review of the other list queries and baseline
 | Inference | Hash-verified Whisper large-v3-turbo Q5 preserved the synthetic fixture's BP, Hb and FHR in one direct run. It inserted a phone digit and emitted text in an unsupported writing system. A second configuration dropped a digit and omitted readings. The transcript acceptance gate remains open. [Model source](https://huggingface.co/ggerganov/whisper.cpp/blob/98aa99a/ggml-large-v3-turbo-q5_0.bin) |
 
 The automated inventory covered 363 paths and reported zero syntax diagnostics across 288 source files. The independent run on the previous candidate has no verdict. Remaining manual review and production approval stay open.
+
+## Clinic acceptance handoff
+
+The final pass traced signed-in navigation and browser history, route-data and page cache headers, staff access, document list limits, and all recording entry points. The separate review of the handoff patch found that a server flag alone could enable the recorder on a clinic instance. The recorder now requires a synthetic demo session and loopback adapters, and the shared preview blocks it. An explicit busy reply can be retried with bounded backoff. A timeout asks the user to continue with manual notes or a shorter synthetic recording. Uploading the same bytes for an already accepted part reuses its result.
+
+The production browser reproduced a missing service-worker fallback on a disconnected chart. The fix uses Serwist's network-only navigation strategy with the existing precached offline page. Clinical navigations remain outside Cache Storage.
+
+The Hindi–English consultation test reached the raw transcript on an emulated phone. Whisper still changed the scripted phone number. Unsupported writing systems are covered by the summary privacy regression. Full recording remains outside clinic acceptance.

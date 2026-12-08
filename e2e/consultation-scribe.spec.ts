@@ -6,7 +6,8 @@ import { devices, expect, test } from "@playwright/test";
  * mic plays fixtures/consultation.wav), upload, local transcription, local Ollama summary.
  *
  * Uses configured local speech and Ollama services,
- * so it only runs when RUN_SCRIBE_E2E=1. Needs a server with DEMO_MODE=1 and both keys:
+ * so it only runs when RUN_SCRIBE_E2E=1. The isolated server also needs DEMO_MODE=1,
+ * ENABLE_CONSULTATION_RECORDING=1, a signing secret and both local services.
  *   RUN_SCRIBE_E2E=1 npx playwright test e2e/consultation-scribe.spec.ts
  * The fixture is a 36 s Hindi/English antenatal visit for demo patient Sunita Verma,
  * mentioning her phone number (9845012345), BP 140/92, Hb 9.8 and FHR 146.

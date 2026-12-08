@@ -5,7 +5,7 @@ import { deidentify, findLeaks, type KnownTerm } from "@/lib/deidentify";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { localGenerate } from "./localAI";
-import { transcribeClip, type SttLang } from "./localSpeech";
+import { SttError, transcribeClip, type SttLang } from "./localSpeech";
 export const MAX_PARTS = 20;
 const JOB_TTL_SECONDS = 6 * 60 * 60;
 export class ScribeError extends Error {}
@@ -73,7 +73,8 @@ export function partFileName(index: number, mimeType: string): string {
 }
 export async function uploadPart(jobId: string, fileName: string, audio: ArrayBuffer, mimeType: string): Promise<void> {
   const job = getJob(jobId); const index = Number(fileName.split(".")[0]);
-  if (!Number.isInteger(index) || index < 0 || index >= MAX_PARTS || job.state !== "Accepted" || job.pending.has(index)) throw new ScribeError("Invalid or busy recording part");
+  if (!Number.isInteger(index) || index < 0 || index >= MAX_PARTS || job.state !== "Accepted") throw new ScribeError("Invalid recording part");
+  if (job.pending.has(index)) throw new SttError("busy", "Recording part is already being transcribed");
   const digest = createHash("sha256").update(Buffer.from(audio)).digest("hex");
   const existing = job.parts.get(index);
   if (existing) { if (existing.digest !== digest) throw new ScribeError("Recording part changed"); return; }

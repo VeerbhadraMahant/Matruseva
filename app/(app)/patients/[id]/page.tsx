@@ -39,6 +39,7 @@ import { getDemoPatientDetail } from "@/lib/demo-data";
 import { getPatientPostnatal } from "@/lib/postnatalData";
 import { PostnatalPanel } from "@/components/postnatal/PostnatalPanel";
 import { readPatientHistory } from "@/lib/patientHistory";
+import { isConsultationRecordingEnabled } from "@/lib/consultationConfig";
 
 const STATUS_TONE: Record<CareEventStatus, Tone> = {
   done: "ok",
@@ -326,10 +327,12 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
                   <FileText size={16} weight="bold" className="text-[var(--color-primary)]" aria-hidden />
                   <span>{t("patientDetail.header.report")}</span>
                 </Link>
-                <Link href={`/patients/${patient.id}/consult`} className={buttonSecondary} title={t("consult.openTitle")}>
-                  <Microphone size={16} weight="bold" className="text-[var(--color-primary)]" aria-hidden />
-                  <span>{t("consult.open")}</span>
-                </Link>
+                {me.isDemo && isConsultationRecordingEnabled() && (
+                  <Link href={`/patients/${patient.id}/consult`} className={buttonSecondary} title={t("consult.openTitle")}>
+                    <Microphone size={16} weight="bold" className="text-[var(--color-primary)]" aria-hidden />
+                    <span>{t("consult.open")}</span>
+                  </Link>
+                )}
                 <VoiceCounselorButton
                   data={{
                     patientId: patient.id,

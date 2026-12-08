@@ -109,6 +109,25 @@ describe("consultation job retention", () => {
     vi.stubEnv("CONSULT_JOB_SECRET", "");
     await expect(createJob("en-IN")).rejects.toThrow(/signing secret/);
   });
+
+  it("rejects concurrent duplicate processing and reuses a completed upload", async () => {
+    let finish: (response: Response) => void = () => { throw new Error("Transcription did not start"); };
+    const transcribe = vi.fn(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    vi.stubGlobal("fetch", transcribe);
+    const job = await createJob("en-IN");
+    const audio = new Uint8Array([1, 2]).buffer;
+    const pending = uploadPart(job, "0.wav", audio, "audio/wav");
+    await expect(uploadPart(job, "0.wav", audio, "audio/wav")).rejects.toMatchObject({ code: "busy" });
+    finish(Response.json({ text: "Synthetic safety check" }));
+    await pending;
+    await uploadPart(job, "0.wav", audio, "audio/wav");
+    await expect(uploadPart(job, "0.wav", new Uint8Array([2, 1]).buffer, "audio/wav")).rejects.toThrow(/part changed/i);
+    expect(transcribe).toHaveBeenCalledTimes(1);
+    expect(transcribe).toHaveBeenCalledWith(
+      new URL("http://127.0.0.1:11434/v1/audio/transcriptions"),
+      expect.objectContaining({ redirect: "error" }),
+    );
+  });
 });
 
 describe("summarize", () => {
@@ -123,6 +142,7 @@ describe("summarize", () => {
     fetchMock.mockResolvedValueOnce(ok(JSON.stringify(full)));
     expect(await summarize(segments, terms)).toEqual(full);
     expect(String(fetchMock.mock.calls[0][0])).toBe("http://127.0.0.1:11434/api/generate");
+    expect(fetchMock.mock.calls[0][1].redirect).toBe("error");
     const sent = fetchMock.mock.calls[0][1].body as string;
     expect(sent).toContain("[PATIENT]"); expect(sent).toContain("[PHONE]"); expect(sent).not.toMatch(/sunita|9845012345/i);
   });
