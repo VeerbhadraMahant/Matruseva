@@ -12,11 +12,27 @@ const VOICE_TAGS: Record<CounselingLanguage, string[]> = {
 
 const hasTts = () => typeof window !== "undefined" && "speechSynthesis" in window;
 
-function findVoice(code: CounselingLanguage): SpeechSynthesisVoice | null {
+// Chrome returns [] until "voiceschanged" fires; wait once, briefly, so first Play works.
+function loadVoices(): Promise<SpeechSynthesisVoice[]> {
+  const synth = window.speechSynthesis;
+  const now = synth.getVoices();
+  if (now.length > 0) return Promise.resolve(now);
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      synth.removeEventListener("voiceschanged", done);
+      resolve(synth.getVoices());
+    };
+    const timer = setTimeout(done, 1500);
+    synth.addEventListener("voiceschanged", done);
+  });
+}
+
+async function findVoice(code: CounselingLanguage): Promise<SpeechSynthesisVoice | null> {
   if (!hasTts()) return null;
   // Installed (local) voices only: network voices would send the counselling text to a remote service.
-  const voices = window.speechSynthesis.getVoices().filter((v) => v.localService);
-  if (!voices || voices.length === 0) return null;
+  const voices = (await loadVoices()).filter((v) => v.localService);
+  if (voices.length === 0) return null;
   for (const tag of VOICE_TAGS[code]) {
     const match = voices.find((v) => v.lang.toLowerCase().replace(/_/g, "-").startsWith(tag.toLowerCase()));
     if (match) return match;
@@ -32,12 +48,14 @@ export function useSpeechPlayback({
   rate,
   estimatedDuration,
   unsupportedMessage,
+  noVoiceMessage,
 }: {
   text: string;
   lang: CounselingLanguage;
   rate: number;
   estimatedDuration: number;
   unsupportedMessage: string;
+  noVoiceMessage: string;
 }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
@@ -74,7 +92,7 @@ export function useSpeechPlayback({
     }, 1000);
   };
 
-  const togglePlay = () => {
+  const togglePlay = async () => {
     if (!hasTts()) {
       alert(unsupportedMessage);
       return;
@@ -96,9 +114,9 @@ export function useSpeechPlayback({
 
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    const voice = findVoice(lang);
+    const voice = await findVoice(lang);
     if (!voice) {
-      alert("No installed local voice for this language. Read the text instead.");
+      alert(noVoiceMessage);
       return;
     }
     utterance.voice = voice;

@@ -144,6 +144,7 @@ export function MotherAudioPlayer({
     rate: speechRate,
     estimatedDuration,
     unsupportedMessage: ui.ttsUnsupported,
+    noVoiceMessage: t("patientDetail.counselor.ttsNoVoice"),
   });
 
 
