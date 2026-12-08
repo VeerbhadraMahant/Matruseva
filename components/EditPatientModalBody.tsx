@@ -132,7 +132,8 @@ export function EditPatientModal({
           onSubmit={onSubmit}
           className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5 sm:px-6"
         >
-          <input type="hidden" name="expectedUpdatedAt" value={patient.updatedAt ?? ""} />
+          {/* defaultValue: the version the form was opened with, so a re-render cannot refresh it under stale fields. */}
+          <input type="hidden" name="expectedUpdatedAt" defaultValue={patient.updatedAt ?? ""} />
           {state.error && (
             <div role="alert" className="flex items-start gap-2 rounded-lg bg-[var(--color-overdue-surface)] border border-[var(--color-overdue)] p-2.5 text-xs text-[var(--color-overdue)]">
               <WarningCircle size={16} className="shrink-0 mt-0.5" />

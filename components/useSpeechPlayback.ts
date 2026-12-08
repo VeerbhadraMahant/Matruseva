@@ -61,6 +61,8 @@ export function useSpeechPlayback({
   const [isPaused, setIsPaused] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Bumped by every play request, stop and unmount, so a play still waiting for voices is dropped.
+  const requestRef = useRef(0);
 
   const clearTimer = () => {
     if (timerRef.current) {
@@ -70,6 +72,7 @@ export function useSpeechPlayback({
   };
 
   const stop = () => {
+    requestRef.current++;
     if (hasTts()) window.speechSynthesis.cancel();
     clearTimer();
     setIsPlaying(false);
@@ -79,6 +82,7 @@ export function useSpeechPlayback({
 
   useEffect(
     () => () => {
+      requestRef.current++;
       if (hasTts()) window.speechSynthesis.cancel();
       clearTimer();
     },
@@ -112,9 +116,11 @@ export function useSpeechPlayback({
       return;
     }
 
+    const request = ++requestRef.current;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     const voice = await findVoice(lang);
+    if (request !== requestRef.current) return;
     if (!voice) {
       alert(noVoiceMessage);
       return;
