@@ -74,30 +74,31 @@ export const getClinicSnapshot = cache(async () => {
   const today = todayInClinicTimezone();
   const weekEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate() + WORKLIST_DAYS - 1);
 
+  const logRead = (dataset: string) => (error: unknown): never => { console.error(`snapshot: ${dataset} read failed`, error); throw error; };
   const [patients, events, risks, visits] = await Promise.all([
     readAllPages((after, size) => {
       const query = supabase.from("patients")
         .select("id, name, phone, clinic_patient_no, age, gravida, para, rh_negative, blood_group, lmp, edd, created_at, obstetric_questionnaire")
         .eq("status", "active").order("id").limit(size);
       return after === null ? query : query.gt("id", after);
-    }, (row) => row.id),
+    }, (row) => row.id).catch(logRead("patients")),
     readAllPages((after, size) => {
       const query = supabase.from("care_event_status")
         .select("id, patient_id, name, kind, due_from, due_to, status")
         .or(`status.in.(due,overdue),and(status.eq.upcoming,due_to.lte.${toISODate(weekEnd)})`)
         .order("id").limit(size);
       return after === null ? query : query.gt("id", after);
-    }, (row) => row.id),
+    }, (row) => row.id).catch(logRead("care_event_status")),
     readAllPages((after, size) => {
       const query = supabase.from("patient_followup_risk").select("patient_id, risk, next_visit_date, no_answer_streak")
         .order("patient_id").limit(size);
       return after === null ? query : query.gt("patient_id", after);
-    }, (row) => row.patient_id),
+    }, (row) => row.patient_id).catch(logRead("patient_followup_risk")),
     readAllPages((after, size) => {
       const query = supabase.from("latest_visits").select("patient_id, visit_date, bp_sys, bp_dia, hb, fhr, next_visit_date")
         .order("patient_id").limit(size);
       return after === null ? query : query.gt("patient_id", after);
-    }, (row) => row.patient_id),
+    }, (row) => row.patient_id).catch(logRead("latest_visits")),
   ]).catch(() => { throw new Error(CLINICAL_UNAVAILABLE); });
 
   const riskBy = new Map(risks.map((r) => [r.patient_id, r]));

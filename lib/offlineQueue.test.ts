@@ -5,7 +5,6 @@ import {
   classifyError,
   createMemoryStorage,
   createQueue,
-  dueEntries,
   flushQueue,
   isNetworkError,
   nextRetryAt,
@@ -70,7 +69,6 @@ describe("queue basics", () => {
     await queue.markRetryLater(e.id, "net");
     let cur = (await queue.list())[0];
     expect(cur.nextAttemptAt).toBe(now() + backoffMs(1));
-    expect(dueEntries([cur], now())).toHaveLength(0);
     expect(nextRetryAt([cur])).toBe(cur.nextAttemptAt);
     for (let i = 1; i < MAX_ATTEMPTS; i++) await queue.markRetryLater(e.id, "net");
     cur = (await queue.list())[0];

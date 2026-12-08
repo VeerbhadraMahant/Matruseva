@@ -12,6 +12,8 @@
  *
  * shortcut: names NOT in the record (a relative, a neighbour) are not caught;
  * add a multilingual NER pass before using this on real patients.
+ * shortcut: phone numbers dictated as words ("nine eight seven six...", Hindi number words) are not redacted;
+ * add word-to-digit normalisation before scrubbing if transcripts are stored or shared.
  */
 
 export type Placeholder = "[PATIENT]" | "[DOCTOR]" | "[PLACE]" | "[ID]" | "[PHONE]" | "[EMAIL]";

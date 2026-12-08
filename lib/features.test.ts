@@ -6,9 +6,12 @@ import {
   getDemoSnapshot,
   getDemoPatientDetail,
   getDemoContactStats,
+  getDemoContacts,
   getDemoDeliveriesThisMonthCount,
   resetDemoStore,
 } from "./demo-data";
+import { addDays } from "./pregnancy";
+import { todayInClinicTimezone, toISODate } from "./today";
 
 beforeAll(() => resetDemoStore());
 afterAll(() => resetDemoStore());
@@ -72,6 +75,13 @@ describe("FEATURE 2: Clinic Compliance & Macro Analytics", () => {
     expect(contactStats.total).toBeGreaterThan(0);
     expect(contactStats.successRate).toBeGreaterThanOrEqual(0);
     expect(contactStats.successRate).toBeLessThanOrEqual(100);
+
+    // Automated reminders never count as attempts, and only the last 30 days (IST) count.
+    const all = getDemoContacts();
+    const since = Date.parse(`${toISODate(addDays(todayInClinicTimezone(), -30))}T00:00:00+05:30`);
+    const manual = all.filter((c) => c.outcome !== "automated_reminder" && Date.parse(c.createdAt) >= since);
+    expect(contactStats.total).toBe(manual.length);
+    expect(contactStats.reached).toBe(manual.filter((c) => c.outcome === "reached" || c.outcome === "will_visit").length);
 
     const deliveriesThisMonth = getDemoDeliveriesThisMonthCount();
     expect(deliveriesThisMonth).toBeGreaterThanOrEqual(0);

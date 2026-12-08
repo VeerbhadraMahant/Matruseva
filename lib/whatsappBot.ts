@@ -1,4 +1,5 @@
 import { SupportedLanguage } from "@/lib/whatsapp";
+import { isDuplicateRequest } from "@/lib/idempotency";
 
 export interface BotProcessResult {
   success: boolean;
@@ -94,11 +95,14 @@ export async function handleIncomingWhatsAppMessage({
   patientId,
   messageText,
   preferredLang,
+  clientRequestId,
 }: {
   phone?: string;
   patientId?: string;
   messageText: string;
   preferredLang?: SupportedLanguage;
+  /** Deterministic id per incoming message so a Meta redelivery cannot log twice. */
+  clientRequestId?: string;
 }): Promise<BotProcessResult> {
   const { createAdminClient } = await import("@/lib/supabase/admin");
   const admin = createAdminClient();
@@ -113,14 +117,14 @@ export async function handleIncomingWhatsAppMessage({
   });
 
   // Find patient by ID or by phone
-  let patientQuery = admin.from("patients").select("id, name, clinic_id, phone, status");
+  let patientQuery = admin.from("patients").select("id, name, clinic_id, person_id, phone, status");
   if (patientId) {
     patientQuery = patientQuery.eq("id", patientId);
   } else if (phone) {
-    // patients.phone is stored as typed (not normalized), so anchor on the last 10 digits.
+    // phone_digits is the last 10 digits of patients.phone, so formatting ("+91-98765 43210") does not matter.
     const last10 = phone.replace(/\D/g, "").slice(-10);
     if (last10.length < 10) return unknownSender("Invalid phone number");
-    patientQuery = patientQuery.ilike("phone", `%${last10}`);
+    patientQuery = patientQuery.eq("phone_digits", last10);
   } else {
     return {
       success: false,
@@ -132,36 +136,70 @@ export async function handleIncomingWhatsAppMessage({
     };
   }
 
-  const { data: patients, error: patientErr } = await patientQuery.limit(2);
+  const { data: patients, error: patientErr } = await patientQuery.order("created_at", { ascending: false }).limit(10);
   if (patientErr || !patients || patients.length === 0) {
     return unknownSender(patientErr?.message || "Patient not found");
   }
-  if (!patientId && patients.length > 1) {
-    // Same number on several records (maybe different clinics): never guess.
-    console.warn("[whatsappBot] ambiguous sender phone matched multiple patients; ignoring message");
+  if (new Set(patients.map((p) => p.clinic_id)).size > 1) {
+    // Same number in several clinics: never guess.
+    console.warn("[whatsappBot] sender phone matched patients in different clinics; ignoring message");
     return unknownSender("Patient not found");
   }
 
-  const patient = patients[0];
+  if (new Set(patients.map((p) => p.person_id)).size > 1) {
+    // Different women share this number (sisters, a husband's phone): never guess whose reply it is.
+    console.warn("[whatsappBot] sender phone matched different people in one clinic; ignoring message");
+    return unknownSender("Patient not found");
+  }
+
+  // A mother with several pregnancies has several rows: newest active one, else newest.
+  const patient = patients.find((p) => p.status === "active") ?? patients[0];
   const lang = preferredLang || detectLanguage(messageText, "en");
   const intent = detectIntent(messageText);
 
+  /** Null when saved; an empty-reply result when it was a redelivery (already logged) or failed. */
+  const logFailure = (err: { code?: string; message?: string; details?: string | null } | null): BotProcessResult | null => {
+    if (!err) return null;
+    const duplicate = isDuplicateRequest(err, clientRequestId);
+    if (!duplicate) console.error("[whatsappBot] contact_log insert failed:", err.message);
+    return {
+      success: duplicate,
+      replyText: "",
+      actionTaken: "fallback",
+      patientId: patient.id,
+      patientName: patient.name,
+      ...(duplicate ? {} : { error: "Could not record the reply" }),
+    };
+  };
+
   // Get clinic info for context
   const { data: clinic, error: clinicError } = await admin.from("clinics").select("name, phone").eq("id", patient.clinic_id).single();
-  if (clinicError || !clinic) return unknownSender("Clinic details unavailable");
+  if (clinicError || !clinic) {
+    // The patient WAS identified; do not tell her she is unknown.
+    console.error("[whatsappBot] clinic lookup failed:", clinicError?.message);
+    return {
+      success: false,
+      replyText: "We could not reach the clinic system right now. Please call your clinic directly.",
+      actionTaken: "fallback",
+      patientId: patient.id,
+      patientName: patient.name,
+      error: "Clinic details unavailable",
+    };
+  }
   const clinicName = clinic.name;
-  const notSaved = (): BotProcessResult => ({ success: false, replyText: "Your response could not be recorded. Contact your clinic directly.", actionTaken: "fallback", patientId: patient.id, patientName: patient.name, error: "Contact outcome could not be recorded" });
 
   if (intent === "confirm") {
     // Patient confirmed visit -> update contact_log with will_visit
-    const { error: insertError } = await admin.from("contact_log").insert({
+    const { error: logErr } = await admin.from("contact_log").insert({
       patient_id: patient.id,
       clinic_id: patient.clinic_id,
       channel: "whatsapp",
       outcome: "will_visit",
       notes: `Automated WhatsApp Bot: Patient replied "${messageText.trim()}". Confirmed upcoming visit.`,
+      client_request_id: clientRequestId,
     });
-    if (insertError) return notSaved();
+    const failed = logFailure(logErr);
+    if (failed) return failed;
 
     let reply = "";
     if (lang === "mr") {
@@ -193,14 +231,16 @@ export async function handleIncomingWhatsAppMessage({
 
   if (intent === "reschedule") {
     // Patient requested callback / reschedule -> update contact_log with reached
-    const { error: insertError } = await admin.from("contact_log").insert({
+    const { error: logErr } = await admin.from("contact_log").insert({
       patient_id: patient.id,
       clinic_id: patient.clinic_id,
       channel: "whatsapp",
       outcome: "reached",
       notes: `Automated WhatsApp Bot: Patient replied "${messageText.trim()}". Requested callback to reschedule.`,
+      client_request_id: clientRequestId,
     });
-    if (insertError) return notSaved();
+    const failed = logFailure(logErr);
+    if (failed) return failed;
 
     let reply = "";
     if (lang === "mr") {

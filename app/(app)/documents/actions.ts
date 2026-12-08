@@ -14,10 +14,9 @@ import {
   getDemoStore,
   updateDemoDocumentOcr,
 } from "@/lib/demo-data";
+import type { ActionResult } from "@/app/(app)/patients/[id]/actions";
 
-export interface ActionResult {
-  error: string | null;
-}
+export type { ActionResult };
 
 const assignSchema = (choosePatient: string) =>
   z.object({
@@ -156,6 +155,17 @@ export async function getOpenCareEvents(patientId: string) {
   return (data ?? []).filter((ce): ce is typeof ce & { id: string } => ce.id !== null);
 }
 
+/** Returns null once the object is gone (remove() returns [] for an already-missing object, so list to verify), else an error message. */
+async function removeStorageObject(supabase: Awaited<ReturnType<typeof createClient>>, path: string): Promise<string | null> {
+  const removed = await supabase.storage.from("documents").remove([path]);
+  if (removed.error) return "Storage cleanup failed; item retained for retry";
+  if (removed.data?.length) return null;
+  const slash = path.lastIndexOf("/");
+  const objects = await supabase.storage.from("documents").list(path.slice(0, slash), { search: path.slice(slash + 1) });
+  if (objects.error || !objects.data || objects.data.some(o => o.name === path.slice(slash + 1))) return "Storage cleanup not confirmed; item retained";
+  return null;
+}
+
 const documentIdSchema = z.string().min(1);
 
 export async function deleteDocument(documentId: string): Promise<ActionResult> {
@@ -203,8 +213,7 @@ export async function deleteDocument(documentId: string): Promise<ActionResult> 
   if (queued.error || !queued.data) return { error: queued.error?.message ?? "Deletion could not be queued" };
   let cleanupError: string | null = null;
   try {
-    const removed = await supabase.storage.from("documents").remove([queued.data]);
-    if (removed.error || !removed.data?.length) throw new Error("Storage removal not confirmed");
+    if (await removeStorageObject(supabase, queued.data)) throw new Error("Storage removal not confirmed");
     const cleared = await supabase.from("document_cleanup").delete().eq("clinic_id", me.clinicId).eq("storage_path", queued.data);
     if (cleared.error) throw cleared.error;
   } catch {
@@ -241,13 +250,8 @@ export async function retryDocumentCleanup(path: string): Promise<ActionResult> 
   const reference = await supabase.from("documents").select("id").eq("clinic_id", me.clinicId).eq("storage_path", path).maybeSingle();
   if (reference.error) return { error: "Unable to verify storage ownership" };
   if (!reference.data) {
-    const removed = await supabase.storage.from("documents").remove([path]);
-    if (removed.error) return { error: "Storage cleanup failed; item retained for retry" };
-    if (!removed.data?.length) {
-      const slash = path.lastIndexOf("/");
-      const objects = await supabase.storage.from("documents").list(path.slice(0, slash), { search: path.slice(slash + 1) });
-      if (objects.error || !objects.data || objects.data.some(o => o.name === path.slice(slash + 1))) return { error: "Storage cleanup not confirmed; item retained" };
-    }
+    const failure = await removeStorageObject(supabase, path);
+    if (failure) return { error: failure };
   }
   const clear = await supabase.from("document_cleanup").delete().eq("clinic_id", me.clinicId).eq("storage_path", path);
   if (clear.error) return { error: "Cleanup queue could not be updated" };

@@ -268,7 +268,7 @@ export function ConsultationRecorder({ patientId }: { patientId: string }) {
     } catch {
       fin = { error: t("consult.genericError") };
     }
-    if (fin.error) return setPhase({ kind: "error", message: fin.error });
+    if (fin.error) return setPhase({ kind: "error", message: fin.error, retry: { label: t("consult.retryUploads"), run: () => void submit(s) } });
     await poll(s.token);
   }
 

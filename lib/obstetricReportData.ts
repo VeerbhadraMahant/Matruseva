@@ -3,6 +3,9 @@
  * Standardized for Indian Antenatal Care (PMSMA, FOGSI, WHO guidelines).
  */
 
+import type { DemoVisitRecord } from "@/lib/demo-data";
+import type { Database } from "@/lib/supabase/types";
+
 export interface PastObstetricHistory {
   previousDeliveryMode: "NVD" | "LSCS" | "Assisted (Forceps/Vacuum)" | "None (Primi)" | null;
   pastPreEclampsia: boolean | null;
@@ -442,4 +445,26 @@ export interface PatientObstetricDataResult {
 export function getPatientObstetricData(patientId: string, isDemo = false): PatientObstetricDataResult {
   const fixture = isDemo ? DEMO_OBSTETRIC_RECORDS[patientId] : undefined;
   return fixture ?? { pastHistory: null, familyHistory: null, scans: [] };
+}
+
+/** Demo visits shaped like `visits` table rows, for pages that share live-data rendering. */
+export function demoVisitsToRecords(visits: DemoVisitRecord[]): Database["public"]["Tables"]["visits"]["Row"][] {
+  return visits.map((v) => ({
+    id: v.id,
+    patient_id: v.patient_id,
+    clinic_id: "00000000-0000-0000-0000-000000000002",
+    visit_date: v.visit_date,
+    bp_sys: v.bp_sys,
+    bp_dia: v.bp_dia,
+    hb: v.hb,
+    fhr: v.fhr,
+    weight: v.weight,
+    fundal_height: v.fundal_height,
+    ga_weeks: null,
+    notes: v.notes,
+    next_visit_date: v.next_visit_date,
+    created_at: v.created_at,
+    created_by: null,
+    client_request_id: null,
+  }));
 }

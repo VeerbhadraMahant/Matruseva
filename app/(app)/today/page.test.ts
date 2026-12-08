@@ -20,7 +20,7 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     from: () => {
       const result = Promise.resolve({ count: 0, error: sources.activityError });
-      const query = Object.assign(result, { select: () => query, gte: () => query, in: () => query });
+      const query = Object.assign(result, { select: () => query, gte: () => query, neq: () => query, in: () => query });
       return query;
     },
   }),

@@ -44,6 +44,7 @@ export function CommandPalette({ isDemo = false }: { isDemo?: boolean }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [fetched, setPatients] = useState<PatientHit[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const patients = isDemo ? NO_PATIENTS : fetched;
   const [cursor, setCursor] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -72,28 +73,41 @@ export function CommandPalette({ isDemo = false }: { isDemo?: boolean }) {
   useEffect(() => {
     if (!open) return;
     inputRef.current?.focus();
-    if (isDemo) return; // demo sessions never touch Supabase: pages/actions only, no patient results
-    // One fetch per open; filtering then happens locally on every keystroke.
-    createClient()
-      .from("patients")
-      .select("id, name, phone, clinic_patient_no")
-      .eq("status", "active")
-      .order("name")
-      .then(({ data }) => setPatients(data ?? []));
-  }, [open, isDemo]);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || isDemo) return; // demo sessions never touch Supabase: pages/actions only, no patient results
+    let stale = false;
+    // Search server-side as the user types: a full list would be cut off at 1000 rows.
+    const timer = setTimeout(() => {
+      const q = query.trim();
+      // Escape LIKE wildcards; drop characters that would break the .or() filter syntax.
+      const like = q.replace(/[,()"]/g, " ").replace(/[\\%_*]/g, "\\$&");
+      const digits = q.replace(/\D/g, "");
+      let req = createClient().from("patients").select("id, name, phone, clinic_patient_no").eq("status", "active");
+      if (like.trim()) {
+        const clauses = [`name.ilike.%${like}%`, `clinic_patient_no.ilike.%${like}%`];
+        if (digits.length >= 3) clauses.push(`phone.ilike.%${digits}%`);
+        req = req.or(clauses.join(","));
+      }
+      req
+        .order("name")
+        .limit(q ? 8 : 5)
+        .then(({ data, error }) => {
+          if (stale) return;
+          setFailed(!!error);
+          setPatients(error ? [] : data ?? []);
+        });
+    }, 200);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [open, isDemo, query]);
 
   const items = useMemo<Item[]>(() => {
     const q = query.trim().toLowerCase();
-    const digits = q.replace(/\D/g, "");
     const patientItems: Item[] = (patients ?? [])
-      .filter(
-        (p) =>
-          !q ||
-          p.name.toLowerCase().includes(q) ||
-          (digits.length >= 3 && (p.phone ?? "").includes(digits)) ||
-          (p.clinic_patient_no ?? "").toLowerCase().includes(q)
-      )
-      .slice(0, q ? 8 : 5)
       .map((p) => ({
         id: p.id,
         label: p.name,
@@ -166,7 +180,8 @@ export function CommandPalette({ isDemo = false }: { isDemo?: boolean }) {
               </button>
             </li>
           ))}
-          {patients !== null && items.length === 0 && (
+          {failed && <li role="alert" className="px-3 py-2 text-[13px] text-[var(--color-danger,var(--color-charcoal))]">{t("patients.error.dbConnection")}</li>}
+          {patients !== null && !failed && items.length === 0 && (
             <li className="px-3 py-2 text-[13px] text-[var(--color-charcoal)]">{t("shell.palette.empty")}</li>
           )}
         </ul>

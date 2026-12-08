@@ -918,8 +918,10 @@ export function logDemoBatchContacts(
   return { error: null, loggedCount, skippedCount };
 }
 
+/** Manual contact attempts in the last 30 days (IST); automated reminders are not attempts. */
 export function getDemoContactStats(): { reached: number; total: number; successRate: number } {
-  const contacts = getDemoContacts();
+  const since = Date.parse(`${toISODate(addDays(todayInClinicTimezone(), -30))}T00:00:00+05:30`);
+  const contacts = getDemoContacts().filter((contact) => isManualContact(contact.outcome) && Date.parse(contact.createdAt) >= since);
   const reached = contacts.filter((contact) => contact.outcome === "reached" || contact.outcome === "will_visit").length;
   const total = contacts.length;
   const successRate = total > 0 ? Math.round((reached / total) * 100) : 0;

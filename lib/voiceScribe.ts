@@ -125,6 +125,8 @@ function combine(values: number[]): number[] {
       cur += v; // "fifty eight"
     } else if (!hundredUsed && cur >= 1 && cur <= 2 && v >= 10 && v < HUNDRED) {
       cur = cur * HUNDRED + v; // "one twenty"
+    } else if (cur >= HUNDRED && cur < 300 && cur % 10 === 0 && v >= 1 && v <= 9) {
+      cur += v; // "one sixty eight", "one hundred fifty eight", "one twenty five"
     } else {
       out.push(cur);
       cur = v;

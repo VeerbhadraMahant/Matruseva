@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isDemoActive } from "@/lib/auth";
 import { getDemoPatientDetail } from "@/lib/demo-data";
+import { demoVisitsToRecords } from "@/lib/obstetricReportData";
 import { gestationalAge } from "@/lib/pregnancy";
 import { parseLocalDate } from "@/lib/format";
 import { todayInClinicTimezone } from "@/lib/today";
@@ -34,24 +35,7 @@ export default async function PatientListenPage({
     const demo = getDemoPatientDetail(id);
     if (!demo) notFound();
     patient = demo.patient as unknown as PatientRecord;
-    visits = demo.visits.map((v) => ({
-      id: v.id,
-      patient_id: v.patient_id,
-      clinic_id: "00000000-0000-0000-0000-000000000002",
-      visit_date: v.visit_date,
-      bp_sys: v.bp_sys,
-      bp_dia: v.bp_dia,
-      hb: v.hb,
-      fhr: v.fhr,
-      weight: v.weight,
-      fundal_height: v.fundal_height,
-      ga_weeks: null,
-      notes: v.notes,
-      next_visit_date: v.next_visit_date,
-      created_at: v.created_at,
-      created_by: null,
-      client_request_id: null,
-    }));
+    visits = demoVisitsToRecords(demo.visits);
   } else {
     const [patientResult, visitResult] = await Promise.all([
       supabase.from("patients").select("*").eq("id", id).maybeSingle(),

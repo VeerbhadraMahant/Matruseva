@@ -469,6 +469,7 @@ export function OnePagePatientReport({
         </div>
 
         {/* Section 4: Sonography (USG) & Diagnostic Lab Test Reports */}
+        {scans.length > 0 && (
         <div className="rpt-flow border border-[var(--color-border)] rounded-xl p-3.5 bg-white mb-4">
           <div className="flex items-center justify-between border-b border-[var(--color-border)]/70 pb-2 mb-2.5">
             <div className="flex items-center gap-2">
@@ -540,6 +541,7 @@ export function OnePagePatientReport({
             ))}
           </div>
         </div>
+        )}
 
         {/* Section 5 & Section 6: ANC Milestones & PMSMA Clinical Risk Alerts */}
         <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-4 print:gap-2 mb-4 print:mb-2">
@@ -621,9 +623,11 @@ export function OnePagePatientReport({
                 <PhoneCall size={14} weight="bold" />
                 <span>{t("reports.dossier.hotline")}</span>
               </div>
+              {patient.ashaName && (
               <span className="text-[10px]">
                 {t("reports.dossier.asha")} <span className="font-semibold text-slate-800">{ashaContactLabel(patient.ashaName, patient.ashaPhone)}</span>
               </span>
+              )}
             </div>
 
             <div className="text-right">
