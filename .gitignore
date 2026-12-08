@@ -21,6 +21,7 @@ next-env.d.ts
 
 # Serwist-generated service worker (built from app/sw.ts)
 public/ocr-assets/
+/public/counselling-voice/engine/
 public/sw.js
 public/sw.js.map
 public/swe-worker*.js

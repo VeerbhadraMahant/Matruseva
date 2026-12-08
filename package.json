@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "npm run counselling:assets",
     "dev": "next dev",
+    "prebuild": "npm run counselling:assets",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
@@ -13,6 +15,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "ocr:assets": "node scripts/prepare-ocr-assets.mjs",
+    "counselling:assets": "node scripts/prepare-counselling-voice.mjs",
     "db:validate": "node scripts/validate-sql.mjs",
     "db:seed": "node scripts/seed.mjs",
     "smoke:keys": "node scripts/smoke-keys.mjs"
@@ -48,6 +51,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
+    "@spelling-creator/spellophone": "0.2.1",
     "@tailwindcss/postcss": "^4",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",

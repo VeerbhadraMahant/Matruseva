@@ -18,6 +18,7 @@ const eslintConfig = defineConfig([
     "playwright-report/**",
     "coverage/**",
     "public/ocr-assets/**",
+    "public/counselling-voice/engine/**",
     // Serwist-generated service worker files:
     "public/sw.js",
     "public/sw.js.map",
