@@ -402,12 +402,16 @@ export async function updatePatient(
     return { error: null };
   }
 
+  // The version the editor loaded; the only client value trusted for the optimistic lock.
+  const expectedUpdatedAt = typeof raw.expectedUpdatedAt === "string" ? raw.expectedUpdatedAt : "";
+  if (!expectedUpdatedAt) return { error: t("patientDetail.error.invalidInput") };
+
   const [supabase, me] = await Promise.all([createClient(), getCurrentUser()]);
 
   // Fetch current patient record to check if LMP or Rh changed
   const { data: currentPatient, error: fetchErr } = await supabase
     .from("patients")
-    .select("updated_at, lmp")
+    .select("lmp")
     .eq("id", patientId)
     .eq("clinic_id", me.clinicId)
     .single();
@@ -431,7 +435,7 @@ export async function updatePatient(
   // The optimistic version prevents a stale patient edit replacing a concurrent correction.
   const { error: updateErr } = await supabase.rpc("update_patient_and_schedule", {
     p_patient_id: patientId,
-    p_expected_updated_at: currentPatient.updated_at,
+    p_expected_updated_at: expectedUpdatedAt,
     p_changes: {
       name: input.name,
       clinic_patient_no: input.clinicPatientNo || null,

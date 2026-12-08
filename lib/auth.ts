@@ -40,8 +40,8 @@ async function loadCurrentUser(api: boolean): Promise<CurrentUser> {
   }
 
   const supabase = await createClient();
-  const { userId, email, failed } = await getClaimsBounded(supabase);
-  if (failed && cookieStore.getAll().some(c => isSupabaseAuthCookie(c.name))) { if (api) throw new ApiAuthError(503); throw new Error("Unable to verify the session. Retry."); }
+  const { userId, email, transient } = await getClaimsBounded(supabase);
+  if (transient && cookieStore.getAll().some(c => isSupabaseAuthCookie(c.name))) { if (api) throw new ApiAuthError(503); throw new Error("Unable to verify the session. Retry."); }
   if (!userId) { if (api) throw new ApiAuthError(401); redirect("/login"); }
 
   const { data: profile, error: profileError } = await supabase

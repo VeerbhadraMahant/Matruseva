@@ -351,6 +351,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
                     edd: patient.edd,
                     eddSource: (patient.edd_source as "lmp" | "scan" | "manual") || "lmp",
                     obstetricQuestionnaire: questionnaire,
+                    updatedAt: patient.updated_at,
                   }}
                 />
                 <MotherHealthCardButton

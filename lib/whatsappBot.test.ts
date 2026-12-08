@@ -145,6 +145,20 @@ describe("handleIncomingWhatsAppMessage", () => {
     warn.mockRestore();
   });
 
+  it("does not call an identified patient unknown when only the clinic lookup fails", async () => {
+    const { q } = mockAdmin([{ id: "a", name: "A", clinic_id: "c1", person_id: "p1", status: "active" }]);
+    q.single = async () => ({ data: null as never, error: { message: "boom" } as never });
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const handle = await load();
+    const res = await handle({ phone: "9876543210", messageText: "1" });
+    expect(res.success).toBe(false);
+    expect(res.patientId).toBe("a");
+    expect(res.replyText).not.toContain("not found");
+    expect(res.replyText).toContain("call your clinic");
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
+
   it("does not act when the phone matches different women in the same clinic", async () => {
     const { insert } = mockAdmin([
       { id: "a", name: "A", clinic_id: "c1", person_id: "p1", status: "active" },

@@ -83,7 +83,7 @@ export async function updateSession(request: NextRequest) {
   const { userId: user, failed, transient } = await getClaimsBounded(supabase);
 
   if (!user) {
-    const unavailable = failed && request.cookies.getAll().some(c => isSupabaseAuthCookie(c.name));
+    const unavailable = transient && request.cookies.getAll().some(c => isSupabaseAuthCookie(c.name));
     if (pathname.startsWith("/api/")) return NextResponse.json({ code: unavailable ? "auth_unavailable" : "unauthorized" }, { status: unavailable ? 503 : 401 });
     if (unavailable) return new NextResponse("Unable to verify the session. Retry.", { status: 503 });
     const url = request.nextUrl.clone();
