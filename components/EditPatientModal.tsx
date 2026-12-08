@@ -40,5 +40,7 @@ export interface EditPatientData {
   lmp: string | null;
   edd?: string | null;
   eddSource?: "lmp" | "scan" | "manual" | null;
+  /** Row version when the modal was loaded; the save is rejected if the patient changed since. */
+  updatedAt?: string;
   obstetricQuestionnaire?: ObstetricQuestionnaireData | null;
 }

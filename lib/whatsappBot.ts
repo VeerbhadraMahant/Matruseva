@@ -174,7 +174,18 @@ export async function handleIncomingWhatsAppMessage({
 
   // Get clinic info for context
   const { data: clinic, error: clinicError } = await admin.from("clinics").select("name, phone").eq("id", patient.clinic_id).single();
-  if (clinicError || !clinic) return unknownSender("Clinic details unavailable");
+  if (clinicError || !clinic) {
+    // The patient WAS identified; do not tell her she is unknown.
+    console.error("[whatsappBot] clinic lookup failed:", clinicError?.message);
+    return {
+      success: false,
+      replyText: "We could not reach the clinic system right now. Please call your clinic directly.",
+      actionTaken: "fallback",
+      patientId: patient.id,
+      patientName: patient.name,
+      error: "Clinic details unavailable",
+    };
+  }
   const clinicName = clinic.name;
 
   if (intent === "confirm") {

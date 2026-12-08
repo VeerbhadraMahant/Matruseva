@@ -98,6 +98,14 @@ describe("deleteDocument server action", () => {
     createClientMock.mockResolvedValue({ from: () => ({ select: () => query }), rpc: vi.fn().mockResolvedValue({ error: { message: "transaction failed" } }), storage: { from: () => ({ remove }) } });
     expect((await deleteDocument("d")).error).toBe("transaction failed"); expect(remove).not.toHaveBeenCalled();
   });
+  it("treats an already-missing storage object as removed and clears the queue", async () => {
+    getCurrentUserMock.mockResolvedValue({ role: "doctor", clinicId: "clinic-1", isDemo: false });
+    const path = "clinic-1/inbox/file.jpg"; const clear = vi.fn().mockResolvedValue({ error: null });
+    const query = { eq: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: { id: "d", storage_path: path }, error: null }) };
+    const storage = { remove: vi.fn().mockResolvedValue({ data: [], error: null }), list: vi.fn().mockResolvedValue({ data: [], error: null }) };
+    createClientMock.mockResolvedValue({ from: (table: string) => table === "documents" ? { select: () => query } : { delete: () => ({ eq: () => ({ eq: clear }) }) }, rpc: vi.fn().mockResolvedValue({ data: path, error: null }), storage: { from: () => storage } });
+    expect((await deleteDocument("d")).error).toBeNull(); expect(storage.list).toHaveBeenCalledWith("clinic-1/inbox", { search: "file.jpg" }); expect(clear).toHaveBeenCalledWith("storage_path", path);
+  });
   it("reports storage failure and retains the cleanup queue", async () => {
     getCurrentUserMock.mockResolvedValue({ role: "doctor", clinicId: "clinic-1", isDemo: false });
     const path = "clinic-1/inbox/file.jpg"; const clear = vi.fn();
