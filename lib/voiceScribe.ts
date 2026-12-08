@@ -55,7 +55,7 @@ const HI_DEV =
   "इक्कीस बाईस/बाइस तेईस/तेइस चौबीस पच्चीस छब्बीस सत्ताईस/सत्ताइस अट्ठाईस/अठाईस उनतीस तीस " +
   "इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस चालीस " +
   "इकतालीस बयालीस तैंतालीस चौवालीस/चवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास पचास " +
-  "इक्यावन बावन तिरपन चौवन पचपन छप्पन सत्तावन अट्ठावन/अठावन उनसठ साठ " +
+  "इक्यावन बावन तिरपन चौवन पचपन छप्पन सत्तावन अट्ठावन/अठावन/अठ्ठावन उनसठ साठ " +
   "इकसठ बासठ तिरसठ चौंसठ पैंसठ छियासठ सड़सठ अड़सठ उनहत्तर सत्तर " +
   "इकहत्तर बहत्तर तिहत्तर चौहत्तर पचहत्तर छिहत्तर सतहत्तर अठहत्तर उनासी अस्सी " +
   "इक्यासी बयासी तिरासी चौरासी पचासी छियासी सत्तासी अट्ठासी/अठासी नवासी नब्बे " +
@@ -78,21 +78,21 @@ const ROMAN =
 // shortcut: Marathi compound numbers (21-99) are not spelled out, speech-to-text emits digits for them.
 const MR_DEV: Record<string, number> = {
   दोन: 2, पाच: 5, सहा: 6, नऊ: 9, दहा: 10, अकरा: 11, बारा: 12, तेरा: 13, चौदा: 14, पंधरा: 15, सोळा: 16,
-  सतरा: 17, अठरा: 18, एकोणीस: 19, वीस: 20, चाळीस: 40, पन्नास: 50, साठ: 60, ऐंशी: 80, नव्वद: 90, शंभर: 100,
+  सतरा: 17, अठरा: 18, एकोणीस: 19, वीस: 20, चाळीस: 40, पन्नास: 50, अठ्ठावन्न: 58, साठ: 60, ऐंशी: 80, नव्वद: 90, शंभर: 100,
   akra: 11, bara: 12, tera: 13, chauda: 14, pandhra: 15, sola: 16, satra: 17, athra: 18, vis: 20, pannas: 50,
-  saha: 6, daha: 10, don: 2, ashi: 80, navvad: 90, shambhar: 100,
+  saha: 6, daha: 10, don: 2, atthavan: 58, atthavana: 58, ashi: 80, ainshi: 80, navvad: 90, shambhar: 100,
 };
 
 const HUNDRED = 100;
 const POINT = "<pt>";
 
-const WORDS: Record<string, number> = { ...MR_DEV, sau: HUNDRED, सौ: HUNDRED, hundred: HUNDRED };
+const WORDS: Record<string, number> = { ...MR_DEV, sau: HUNDRED, सौ: HUNDRED, hundred: HUNDRED, एकसो: HUNDRED, एकशे: HUNDRED };
 HI_DEV.split(" ").forEach((group, value) => group.split("/").forEach((w) => (WORDS[w] = value)));
 ROMAN.split(" ").forEach((group, value) => group.split("|").forEach((w) => (WORDS[w] = value)));
 // English tens already map via ROMAN; English 21-29 etc. are composed below.
 
 const POINT_WORDS = new Set([
-  "point", "poin", "dashamlav", "dashamalav", "दशमलव", "पॉइंट", "पॉईंट", "पॉइन्ट", "पाइंट", "पॉईन्ट",
+  "point", "poin", "dashamlav", "dashamalav", "दशमलव", "दशमलप", "पॉइंट", "पॉईंट", "पॉइन्ट", "पाइंट", "पॉईन्ट",
 ]);
 
 const DEV_DIGITS = "०१२३४५६७८९";
@@ -170,7 +170,6 @@ export function normalizeTranscript(text: string): string {
     .join(" ")
     // "10 <pt> 5" and "<pt> 2 5" style decimals
     .replace(/(\d+)\s*<pt>\s*(\d(?:\s\d(?!\d))*)/g, (_, whole: string, frac: string) => `${whole}.${frac.replace(/\s/g, "")}`)
-    .replace(/<pt>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -188,14 +187,18 @@ const alt = (words: string[]) =>
 
 const kw = (words: string[]) => `(?<![a-z])(?:${alt(words)})`;
 const FILL = "(?:\\s|is|hai|aahe|ahe|आहे|है|=|-|of|at|about)*";
-// Take the whole digit run so "1058" is rejected as 1058 instead of being truncated to 105.
-const NUM = "(\\d{1,6}(?:\\.\\d{1,2})?)(?!\\d)";
+// Leave an unclear decimal or an unsupported number of decimal places for manual review.
+const NUM = `(\\d{1,6}(?:\\.\\d{1,2})?)(?!\\d|\\.\\d|\\s*${POINT})`;
 const BP_SEP = "(?:\\s*(?:\\/|by|over|upon|and|aur|bata|baay|बाय|बटा|ओवर|और|आणि|वर|पर)\\s*|\\s+)";
 const BP_STRONG_SEP = "\\s*(?:\\/|by|over|बाय|बटा|ओवर)\\s*";
 
-const KW_BP = kw(["bp", "b p", "blood pressure", "raktachap", "raktdaab", "raktadab", "बीपी", "ब्लड प्रेशर", "रक्तचाप", "रक्तदाब", "रक्त दाब"]);
+const KW_BP = kw(["bp", "b p", "blood pressure", "raktachap", "raktdaab", "raktadab", "बीपी", "बी पी", "ब्लड प्रेशर", "रक्तचाप", "रक्तदाब", "रक्त दाब"]);
 const KW_WEIGHT = kw(["weight", "wt", "vajan", "wazan", "vazan", "bhaar", "वजन", "वज़न", "वजन", "भार"]);
-const KW_HB = kw(["hb", "haemoglobin", "hemoglobin", "hema globin", "hemo globin", "himagloban", "hemo", "हीमोग्लोबिन", "हिमोग्लोबिन", "हेमोग्लोबिन", "एचबी", "हिमोग्लोबीन"]);
+const KW_HB = kw([
+  "hb", "haemoglobin", "hemoglobin", "hema globin", "hemo globin", "himo globin",
+  "hema globe in", "hemo globe in", "himagloban", "hemo",
+  "हीमोग्लोबिन", "हीमोगलोबिन", "हीमुगलोबिन", "हिमोग्लोबिन", "हेमोग्लोबिन", "एचबी", "हिमोग्लोबीन",
+]);
 const KW_FHR = kw([
   "fhr", "fetal heart rate", "fetal heart", "foetal heart", "baby heart", "heart rate", "fhs", "dhadkan", "thoke",
   "एफएचआर", "धड़कन", "धडकन", "ठोके", "हृदय गति",

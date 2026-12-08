@@ -57,3 +57,16 @@ test("/api/voice-vitals: oversize clip gets a 4xx", async ({ page }) => {
     field: "audio", name: "big.webm", type: "audio/webm", size: 3_000_001,
   })).toBe(413);
 });
+
+test("/api/voice-vitals: configuration is private and only exposes a capability flag", async ({ page, request }) => {
+  const anonymous = await request.get("/api/voice-vitals", { maxRedirects: 0 });
+  expect([301, 302, 303, 307, 308, 401, 403]).toContain(anonymous.status());
+  await demoSignIn(page);
+  const signedIn = await page.evaluate(async () => {
+    const response = await fetch("/api/voice-vitals");
+    return { status: response.status, headers: response.headers.get("cache-control"), body: await response.json() };
+  });
+  expect(signedIn.status).toBe(200);
+  expect(signedIn.headers).toContain("no-store");
+  expect(signedIn.body).toEqual({ localServer: expect.any(Boolean) });
+});

@@ -101,7 +101,7 @@ Also in the app:
 - **Offline write queue**: recording a visit or logging a contact while offline (or when the request can't reach the server) saves it in the browser's IndexedDB and replays it when the connection returns, with a status pill, retry/discard for failures, and an idempotency key (`client_request_id`) so replays never duplicate (`lib/offlineQueue.ts`, `components/OfflineSync.tsx`). See `docs/SECURITY.md` for what is stored.
 - **WhatsApp bot**: reminders and replies (confirm / reschedule / info; English, Hindi, Marathi) via the signed `/api/whatsapp/webhook`, plus an in-app simulator on the call queue that uses the authenticated `processBotReply` server action, not the webhook (`lib/whatsappBot.ts`).
 - **Voice counselling**: generates a counselling script in Hindi, Marathi, Gujarati or English from the patient's data (`lib/voiceCounselor.ts`); the doctor can create a signed public listen link for the mother.
-- **Voice-to-vitals**: parses dictated English/Hindi/Marathi/Hinglish vitals into the visit form (`lib/voiceScribe.ts`).
+- **Voice-to-vitals**: uses the configured local speech service or runs multilingual Whisper on the user's device when the host has no speech service. The on-device path downloads model assets on first use and keeps the recording in the browser. Staff review each extracted value before applying it to the visit form.
 - **QR Health Pass and reception scanner**: printable mother-and-child card and a `/scan` page (camera, image upload or manual ID).
 - **Clinical flags** (`lib/clinical.ts`) and FOGSI/MoHFW-based ANC protocol definitions (`lib/clinicalProtocols.ts`), shown as assistive prompts, not diagnoses; nutrition/diet guidance and a one-page patient report.
 - **Offline demo mode** (see above).
