@@ -233,7 +233,7 @@ export function OnePagePatientReport({
                 )}
               </div>
               <p className="text-[10px] text-[var(--color-charcoal)] font-mono">
-                RCH/OPD: <span className="font-semibold text-slate-900">{patient.clinicPatientNo || "Not recorded"}</span>
+                RCH/OPD: <span className="font-semibold text-slate-900">{patient.clinicPatientNo || t("postnatalSummary.notRecorded")}</span>
               </p>
             </div>
           </div>
@@ -247,7 +247,7 @@ export function OnePagePatientReport({
             <div>
               <span className="text-[10px] uppercase tracking-wider text-[var(--color-charcoal)] block">{t("reports.dossier.ageGpla")}</span>
               <span className="font-semibold text-slate-900">
-                {patient.age ? t("patientDetail.header.ageYears", { age: patient.age }) : "—"} · G{patient.gravida ?? "Not recorded"} P{patient.para ?? "Not recorded"}
+                {patient.age ? t("patientDetail.header.ageYears", { age: patient.age }) : "—"} · G{patient.gravida ?? t("postnatalSummary.notRecorded")} P{patient.para ?? t("postnatalSummary.notRecorded")}
               </span>
             </div>
             <div>
@@ -299,9 +299,9 @@ export function OnePagePatientReport({
                   ["Previous birth weight", questionnaire.pastBirthWeight],
                   ["Interpregnancy interval", questionnaire.interpregnancyInterval],
                   ["Clinician notes", questionnaire.doctorNotes],
-                ].map(([label, value]) => <div key={label}><dt className="font-semibold">{label}</dt><dd>{!value || value === "unknown" ? "Not recorded" : value}</dd></div>)}
+                ].map(([label, value]) => <div key={label}><dt className="font-semibold">{label}</dt><dd>{!value || value === "unknown" ? t("postnatalSummary.notRecorded") : value}</dd></div>)}
               </dl>
-            ) : pastHistory ? <p className="text-[11px]">{pastHistory.notes}</p> : <p className="text-amber-800">Not recorded</p>}
+            ) : pastHistory ? <p className="text-[11px]">{pastHistory.notes}</p> : <p className="text-amber-800">{t("postnatalSummary.notRecorded")}</p>}
 
           </div>
 
@@ -314,7 +314,7 @@ export function OnePagePatientReport({
               </h2>
             </div>
 
-            <p className="text-[11px]">{questionnaire ? questionnaire.familyComplications?.join(", ") || "Not recorded" : familyHistory?.notes || "Not recorded"}</p>
+            <p className="text-[11px]">{questionnaire ? questionnaire.familyComplications?.join(", ") || t("postnatalSummary.notRecorded") : familyHistory?.notes || t("postnatalSummary.notRecorded")}</p>
 
           </div>
         </div>
@@ -364,7 +364,7 @@ export function OnePagePatientReport({
                     : "text-slate-900"
                 }`}
               >
-                {latestVisit?.hb ? `${latestVisit.hb}` : "Not recorded"}
+                {latestVisit?.hb ? `${latestVisit.hb}` : t("postnatalSummary.notRecorded")}
               </span>
               <span className="text-[9px] text-[var(--color-charcoal)] block">g/dL</span>
             </div>
@@ -401,7 +401,7 @@ export function OnePagePatientReport({
 
             <div className="bg-[var(--color-surface-1)] p-2 rounded-lg border border-[var(--color-border)]/50">
               <span className="text-[10px] text-[var(--color-charcoal)] block uppercase">{t("reports.dossier.urine")}</span>
-              <span className="text-[13px] font-bold font-mono text-slate-800 mt-0.5 block">Not recorded</span>
+              <span className="text-[13px] font-bold font-mono text-slate-800 mt-0.5 block">{t("postnatalSummary.notRecorded")}</span>
               <span className="text-[9px] text-[var(--color-charcoal)] block">{t("reports.dossier.dipstick")}</span>
             </div>
           </div>
@@ -458,7 +458,7 @@ export function OnePagePatientReport({
                       <td className="py-1.5 px-2 text-slate-800">{v.fhr ?? "—"}</td>
                       <td className="py-1.5 px-2 text-slate-800">{v.fundalHeight ?? "—"}</td>
                       <td className="py-1.5 px-3 font-sans text-slate-700 text-[10px] max-w-44 break-words">
-                        {v.notes || "Not recorded"}
+                        {v.notes || t("postnatalSummary.notRecorded")}
                       </td>
                     </tr>
                   ))}
@@ -625,7 +625,7 @@ export function OnePagePatientReport({
               </div>
               {patient.ashaName && (
               <span className="text-[10px]">
-                {t("reports.dossier.asha")} <span className="font-semibold text-slate-800">{ashaContactLabel(patient.ashaName, patient.ashaPhone)}</span>
+                {t("reports.dossier.asha")} <span className="font-semibold text-slate-800">{ashaContactLabel(patient.ashaName, patient.ashaPhone, t("reports.asha.notAssigned"))}</span>
               </span>
               )}
             </div>

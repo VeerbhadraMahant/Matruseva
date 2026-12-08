@@ -89,7 +89,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
     const stalled = doc.ocr_status === "pending" && isStalled(doc.created_at);
     const status = OCR_STATUS[(doc.ocr_status ?? "pending") as keyof typeof OCR_STATUS] ?? OCR_STATUS.pending;
     const pendingReview = doc.ocr_status === "done" && !doc.ocr_reviewed_at;
-    const statusLabel = stalled ? t("documents.ocr.stalled") : pendingReview ? "Extracted — unverified" : t(status.labelKey);
+    const statusLabel = stalled ? t("documents.ocr.stalled") : pendingReview ? t("documents.extractedUnverified") : t(status.labelKey);
     const sourceKey = SOURCE_KEY[doc.source as keyof typeof SOURCE_KEY];
     const canRetry = Boolean(url) && (stalled || doc.ocr_status === "failed" || doc.ocr_status === "skipped" || (doc.ocr_status === "done" && !doc.ocr_reviewed_at));
     return (
@@ -134,7 +134,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
       <PageHeader title={t("documents.title")} meta={t("documents.meta")} />
 
       <div className={pageBody}>
-        {cleanup?.error ? <p role="alert">Storage cleanup status unavailable.</p> : <DocumentCleanupPanel paths={(cleanup?.data ?? []).map(row => row.storage_path)} />}
+        {cleanup?.error ? <p role="alert">{t("documents.cleanup.statusUnavailable")}</p> : <DocumentCleanupPanel paths={(cleanup?.data ?? []).map(row => row.storage_path)} />}
         <Panel title={t("documents.upload.panel")}>
           <div className="p-4 pt-1">
             <DocumentUploader clinicId={me.clinicId} isDemo={me.isDemo} />

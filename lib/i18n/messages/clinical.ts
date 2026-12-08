@@ -78,6 +78,7 @@ export const clinical = defineArea({
     "clinical.event.antiD": "Anti-D injection",
     "clinical.event.growthScan": "Growth scan + Doppler",
     "clinical.event.nst": "Weekly non-stress test (NST)",
+    "clinical.unavailable": "Unable to load clinical data — risk status unavailable. Retry.",
   },
   hi: {
     "clinical.flag.bp_severe": "गंभीर उच्च रक्तचाप",
@@ -154,6 +155,7 @@ export const clinical = defineArea({
     "clinical.event.antiD": "एंटी-D इंजेक्शन",
     "clinical.event.growthScan": "ग्रोथ स्कैन + डॉप्लर",
     "clinical.event.nst": "साप्ताहिक नॉन-स्ट्रेस टेस्ट (NST)",
+    "clinical.unavailable": "क्लिनिकल डेटा लोड नहीं हो सका — जोखिम की स्थिति उपलब्ध नहीं है। फिर से कोशिश करें।",
   },
   mr: {
     "clinical.flag.bp_severe": "गंभीर उच्च रक्तदाब",
@@ -230,6 +232,7 @@ export const clinical = defineArea({
     "clinical.event.antiD": "अँटी-D इंजेक्शन",
     "clinical.event.growthScan": "ग्रोथ स्कॅन + डॉप्लर",
     "clinical.event.nst": "साप्ताहिक नॉन-स्ट्रेस टेस्ट (NST)",
+    "clinical.unavailable": "क्लिनिकल डेटा लोड होऊ शकला नाही — जोखमीची स्थिती उपलब्ध नाही. पुन्हा प्रयत्न करा.",
   },
 });
 

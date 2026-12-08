@@ -12,6 +12,11 @@ vi.mock("@/lib/auth", () => ({
   getCurrentUser: async () => ({ clinicName: "Synthetic clinic", role: "doctor" }),
 }));
 vi.mock("@/lib/i18n/server", () => ({ getT: async () => ({ t: (key: string) => key }) }));
+// Client components read the catalogue through useT(); render them in English without a provider.
+vi.mock("@/lib/i18n/provider", async () => {
+  const { makeTranslator } = await import("@/lib/i18n/translate");
+  return { useT: () => makeTranslator("en"), useLocale: () => "en" };
+});
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     from(table: string) {
