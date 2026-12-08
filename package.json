@@ -39,9 +39,9 @@
   },
   "overrides": {
     "browserslist": "^4.29.1",
-    "minimatch": "^11.0.4",
+    "minimatch": "^11.0.11",
     "zod": "$zod",
-    "glob": "^14.0.3"
+    "glob": "^14.0.8"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
