@@ -90,6 +90,7 @@ export function VoiceCounselorModal({
     rate: speechRate,
     estimatedDuration,
     unsupportedMessage: t("patientDetail.counselor.ttsUnsupported"),
+    noVoiceMessage: t("patientDetail.counselor.ttsNoVoice"),
   });
 
   const handleCopy = async () => {

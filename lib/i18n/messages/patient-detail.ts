@@ -179,6 +179,7 @@ export const patientDetail = defineArea({
     "patientDetail.counselor.sendWa": "Send WhatsApp voice summary",
     "patientDetail.counselor.copyWa": "Copy WhatsApp note",
     "patientDetail.counselor.ttsUnsupported": "Text-to-speech is not supported in this browser.",
+    "patientDetail.counselor.ttsNoVoice": "No installed voice for this language on this device. Read the text instead.",
   },
   hi: {
     "patientDetail.breadcrumb.aria": "ब्रेडक्रंब नेविगेशन",
@@ -356,6 +357,7 @@ export const patientDetail = defineArea({
     "patientDetail.counselor.sendWa": "WhatsApp पर आवाज़ सारांश भेजें",
     "patientDetail.counselor.copyWa": "WhatsApp नोट कॉपी करें",
     "patientDetail.counselor.ttsUnsupported": "इस ब्राउज़र में आवाज़ सुनाने की सुविधा उपलब्ध नहीं है।",
+    "patientDetail.counselor.ttsNoVoice": "इस डिवाइस पर इस भाषा की आवाज़ इंस्टॉल नहीं है। कृपया टेक्स्ट पढ़ें।",
   },
   mr: {
     "patientDetail.breadcrumb.aria": "ब्रेडक्रंब नेव्हिगेशन",
@@ -533,6 +535,7 @@ export const patientDetail = defineArea({
     "patientDetail.counselor.sendWa": "WhatsApp वर व्हॉइस सारांश पाठवा",
     "patientDetail.counselor.copyWa": "WhatsApp नोट कॉपी करा",
     "patientDetail.counselor.ttsUnsupported": "या ब्राउझरमध्ये आवाज ऐकवण्याची सुविधा उपलब्ध नाही.",
+    "patientDetail.counselor.ttsNoVoice": "या डिव्हाइसवर या भाषेचा आवाज इन्स्टॉल केलेला नाही. कृपया मजकूर वाचा.",
   },
 });
 
