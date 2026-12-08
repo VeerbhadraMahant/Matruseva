@@ -272,14 +272,10 @@ export async function processBotReply(
   if (isDemo) {
     const { detectIntent, detectLanguage } = await import("@/lib/whatsappBot");
     const detectedLang = lang || detectLanguage(replyText, "en");
-    const lowered = replyText.trim().toLowerCase();
     const isConfirm = detectIntent(replyText) === "confirm";
-    const isDanger = lowered.includes("headache") || lowered.includes("bleed") || lowered.includes("pain") || lowered.includes("चक्कर") || lowered.includes("दर्द") || lowered.includes("रक्त");
-    const reply = isDanger
-      ? "⚠️ DANGER SIGN ALERT: Please visit the 24x7 emergency maternity unit or call 108 immediately."
-      : isConfirm
-      ? "✅ Visit Confirmed: Thank you! Your appointment has been recorded at MatruSetu Clinic."
-      : "🏥 MatruSetu Clinic: Thank you for your message. Our staff will follow up shortly.";
+    const reply = isConfirm
+      ? "Demo: the visit confirmation has been recorded."
+      : "Demo: this message requires staff follow-up.";
     const outcome = isConfirm ? "will_visit" : "reached";
     logDemoContact(patientId, "whatsapp", outcome, `Bot reply (${detectedLang.toUpperCase()}): "${replyText.slice(0, 100)}"`);
     revalidatePath("/calls");
@@ -297,5 +293,5 @@ export async function processBotReply(
     };
   }
 
-  return { error: t("calls.error.db") };
+  return { error: t("calls.error.patientNotFound") };
 }

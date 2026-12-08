@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   buildAutomatedReminderMessage,
-  detectIntent,
   detectLanguage,
 } from "./whatsappBot";
 import {
@@ -111,20 +110,6 @@ describe("clinicalProtocols - FOGSI & MoHFW Accreditation", () => {
   });
 });
 
-describe("detectIntent", () => {
-  const cases: [string, ReturnType<typeof detectIntent>][] = [
-    ["1", "confirm"], ["१", "confirm"], ["2", "reschedule"], ["२", "reschedule"], ["3", "info"], ["३", "info"],
-    ["Yes I will visit", "confirm"], ["haan aaungi", "confirm"], ["हो", "confirm"], ["होय मी येणार", "confirm"],
-    ["I can't visit this week", "reschedule"], ["I can’t come", "reschedule"], ["I won't visit", "reschedule"],
-    ["yesterday", "fallback"], ["I will not visit", "reschedule"], ["please call me", "reschedule"],
-    ["नहीं हो पाएगा", "reschedule"], ["नहीं आऊंगी", "reschedule"], ["नाही येणार", "reschedule"], ["मला नको", "reschedule"],
-    ["scan instructions", "info"], ["जांच की तैयारी", "info"], ["hello", "fallback"], ["", "fallback"],
-  ];
-  it.each(cases)("%j -> %s", (text, expected) => {
-    expect(detectIntent(text)).toBe(expected);
-  });
-});
-
 describe("handleIncomingWhatsAppMessage", () => {
   const mockAdmin = (rows: unknown[], insertResult: { error: unknown } = { error: null }) => {
     const q = {
@@ -213,5 +198,15 @@ describe("handleIncomingWhatsAppMessage", () => {
     expect(insert).toHaveBeenCalledWith(expect.objectContaining({ client_request_id: "11111111-1111-4111-8111-111111111111" }));
     expect(res.success).toBe(true);
     expect(res.replyText).toBe("");
+  });
+});
+
+
+describe("explicit reminder choices", () => {
+  it("does not mistake negation or free text for confirmation", async () => {
+    const { detectIntent } = await import("./whatsappBot");
+    for (const message of ["I cannot visit", "not confirmed", "yes but bleeding", "I have pain"]) expect(detectIntent(message)).toBe("fallback");
+    expect(detectIntent("1")).toBe("confirm");
+    expect(detectIntent("२")).toBe("reschedule");
   });
 });

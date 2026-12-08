@@ -1,11 +1,11 @@
 "use server";
 
+import { isPageCoverage, type PageCoverage } from "@/lib/ocrPages";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getT } from "@/lib/i18n/server";
-import { todayInClinicTimezone, toISODate } from "@/lib/today";
 import {
   addDemoDocument,
   assignDemoDocument,
@@ -61,7 +61,7 @@ export async function uploadDemoDocumentAction(data: {
 /** Demo-store counterpart of the browser's Supabase update once OCR finishes. */
 export async function updateDemoDocumentOcrAction(
   documentId: string,
-  ocr: { status: "done" | "failed"; text?: string; engine?: string },
+  ocr: { status: "done" | "failed"; text?: string; engine?: string; coverage?: import("@/lib/ocrPages").PageCoverage },
 ): Promise<{ error: string | null }> {
   const me = await getCurrentUser();
   if (!me.isDemo) return { error: "Demo update is only available in demo sessions" };
@@ -92,42 +92,11 @@ export async function assignDocument(documentId: string, _prev: ActionResult, fo
 
   const supabase = await createClient();
 
-  // Complete the care event first, guarded like setCareEventCompletion, so a bad
-  // event leaves the document in the inbox and the request retryable.
-  if (careEventId) {
-    const { data: completed, error: careEventError } = await supabase
-      .from("care_events")
-      .update({ completed_at: new Date().toISOString(), document_id: documentId })
-      .eq("id", careEventId)
-      .eq("patient_id", patientId)
-      .eq("clinic_id", me.clinicId)
-      .is("completed_at", null)
-      .is("skipped_reason", null)
-      .lte("due_from", toISODate(todayInClinicTimezone()))
-      .select("id")
-      .maybeSingle();
-    if (careEventError || !completed) return { error: careEventError?.message ?? t("documents.error.invalid") };
-  }
-
-  const { data: moved, error } = await supabase
-    .from("documents")
-    .update({
-      patient_id: patientId,
-      doc_type: docType,
-      doc_date: docDate || null,
-      care_event_id: careEventId || null,
-    })
-    .eq("id", documentId)
-    .select("id");
-
-  if (error || !moved?.length) {
-    // Undo the completion so the event is not left done with no document.
-    if (careEventId) {
-      await supabase.from("care_events").update({ completed_at: null, document_id: null })
-        .eq("id", careEventId).eq("document_id", documentId);
-    }
-    return { error: error?.message ?? t("documents.error.notFound") };
-  }
+  const { error } = await supabase.rpc("assign_document_atomic", {
+    p_document_id: documentId, p_patient_id: patientId, p_doc_type: docType,
+    p_doc_date: docDate || null, p_care_event_id: careEventId || null,
+  });
+  if (error) return { error: error.message };
 
   revalidatePath("/documents");
   revalidatePath(`/patients/${patientId}`);
@@ -151,7 +120,7 @@ export async function searchPatientsForAssign(query: string) {
   }
 
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("patients")
     .select("id, name, phone")
     .eq("status", "active")
@@ -159,6 +128,7 @@ export async function searchPatientsForAssign(query: string) {
     .order("name")
     .limit(10);
 
+  if (error) throw new Error("Patient search unavailable");
   return data ?? [];
 }
 
@@ -173,13 +143,15 @@ export async function getOpenCareEvents(patientId: string) {
   }
 
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("care_event_status")
     .select("id, name, status")
     .eq("patient_id", patientId)
-    .in("status", ["due", "overdue"])
+    .neq("status", "done")
+    .neq("status", "skipped")
     .order("due_from");
 
+  if (error) throw new Error("Care events unavailable");
   return (data ?? []).filter((ce): ce is typeof ce & { id: string } => ce.id !== null);
 }
 
@@ -215,6 +187,7 @@ export async function deleteDocument(documentId: string): Promise<ActionResult> 
     .from("documents")
     .select("id, patient_id, storage_path")
     .eq("id", parsed.data)
+    .eq("clinic_id", me.clinicId)
     .maybeSingle();
 
   if (fetchError) {
@@ -224,39 +197,58 @@ export async function deleteDocument(documentId: string): Promise<ActionResult> 
     return { error: t("documents.error.notFound") };
   }
 
-  // Delete DB record first so the UI never references a missing storage object if removal fails.
-  const { data: deletedRows, error: deleteError } = await supabase
-    .from("documents")
-    .delete()
-    .eq("id", doc.id)
-    .select("id");
-
-  if (deleteError) {
-    return { error: deleteError.message };
+  if (!doc.storage_path.startsWith(`${me.clinicId}/`)) return { error: "Storage ownership mismatch" };
+  const queued = await supabase.rpc("delete_document_queued", { p_document_id: doc.id });
+  if (queued.error || !queued.data) return { error: queued.error?.message ?? "Deletion could not be queued" };
+  let cleanupError: string | null = null;
+  try {
+    const removed = await supabase.storage.from("documents").remove([queued.data]);
+    if (removed.error || !removed.data?.length) throw new Error("Storage removal not confirmed");
+    const cleared = await supabase.from("document_cleanup").delete().eq("clinic_id", me.clinicId).eq("storage_path", queued.data);
+    if (cleared.error) throw cleared.error;
+  } catch {
+    console.warn("[document cleanup] queued removal needs reconciliation", doc.id);
+    cleanupError = "Document removed from list; storage cleanup is pending. Contact the clinic administrator.";
   }
-  if (!deletedRows || deletedRows.length === 0) {
-    return { error: t("documents.error.deleteFailed") };
-  }
-
-  let storageErrorMessage: string | null = null;
-  if (doc.storage_path) {
-    const { error: storageError } = await supabase.storage
-      .from("documents")
-      .remove([doc.storage_path]);
-    if (storageError) {
-      storageErrorMessage = storageError.message;
-    }
-  }
-
   revalidatePath("/documents");
   revalidatePath("/opd");
-  if (doc.patient_id) {
-    revalidatePath(`/patients/${doc.patient_id}`);
-  }
+  if (doc.patient_id) revalidatePath(`/patients/${doc.patient_id}`);
+  return { error: cleanupError };
+}
 
-  if (storageErrorMessage) {
-    return { error: storageErrorMessage };
-  }
-
+/** Confirmation binds to the exact OCR revision shown to the doctor; it never creates vitals. */
+export async function confirmDocumentReview(id: string, pages: number[], expected: PageCoverage): Promise<ActionResult> {
+  const me = await getCurrentUser();
+  if (me.role !== "doctor" || me.isDemo) return { error: "Signed-in doctor required" };
+  const supabase = await createClient();
+  const current = await supabase.from("documents").select("ocr_pages, ocr_status").eq("id", id).eq("clinic_id", me.clinicId).single();
+  const coverage = current.data?.ocr_pages;
+  if (current.error || current.data?.ocr_status !== "done" || !isPageCoverage(coverage) || !isPageCoverage(expected) || JSON.stringify(coverage) !== JSON.stringify(expected) || coverage.failedPages.length || !Array.isArray(pages) || pages.length !== coverage.totalPages || coverage.pages.some(p => !pages.includes(p.page))) return { error: "Incomplete or changed extraction; retry review" };
+  const updated = await supabase.from("documents").update({ ocr_reviewed_at: new Date().toISOString(), ocr_reviewed_by: me.userId }).eq("id", id).eq("clinic_id", me.clinicId).eq("ocr_pages", JSON.stringify(current.data?.ocr_pages)).eq("ocr_status", "done").select("id");
+  if (updated.error || !updated.data?.length) return { error: "Review could not be saved" };
+  revalidatePath("/documents");
+  revalidatePath("/patients/[id]", "page");
   return { error: null };
+}
+
+export async function retryDocumentCleanup(path: string): Promise<ActionResult> {
+  const me = await getCurrentUser();
+  if (me.isDemo || me.role !== "doctor" || !path.startsWith(`${me.clinicId}/`)) return { error: "Doctor authorization required" };
+  const supabase = await createClient();
+  const queued = await supabase.from("document_cleanup").select("storage_path").eq("clinic_id", me.clinicId).eq("storage_path", path).maybeSingle();
+  if (queued.error || !queued.data) return { error: "Cleanup item unavailable" };
+  const reference = await supabase.from("documents").select("id").eq("clinic_id", me.clinicId).eq("storage_path", path).maybeSingle();
+  if (reference.error) return { error: "Unable to verify storage ownership" };
+  if (!reference.data) {
+    const removed = await supabase.storage.from("documents").remove([path]);
+    if (removed.error) return { error: "Storage cleanup failed; item retained for retry" };
+    if (!removed.data?.length) {
+      const slash = path.lastIndexOf("/");
+      const objects = await supabase.storage.from("documents").list(path.slice(0, slash), { search: path.slice(slash + 1) });
+      if (objects.error || !objects.data || objects.data.some(o => o.name === path.slice(slash + 1))) return { error: "Storage cleanup not confirmed; item retained" };
+    }
+  }
+  const clear = await supabase.from("document_cleanup").delete().eq("clinic_id", me.clinicId).eq("storage_path", path);
+  if (clear.error) return { error: "Cleanup queue could not be updated" };
+  revalidatePath("/documents"); return { error: null };
 }

@@ -52,6 +52,30 @@ describe("deidentify", () => {
     expect(out).toBe("BP 110/70, iron 100 mg, 28 weeks, FHR 146");
   });
 
+  it("scrubs comma-separated digits emitted by dictation", () => {
+    expect(deidentify("Call 9, 8, 4, 5, 0, 1, 2, 3, 4, 5. BP 120/80.", terms))
+      .toBe("Call [PHONE]. BP 120/80.");
+    expect(findLeaks("Call 9, 8, 4, 5, 0, 1, 2, 3, 4, 5.", terms)).toHaveLength(1);
+  });
+
+  it.each([
+    ["मेरा नंबर 984512345 है. BP 140/92.", "मेरा नंबर [PHONE] है. BP 140/92."],
+    ["माझा नंबर ९८४५१२३४५ आहे.", "माझा नंबर [PHONE] आहे."],
+    ["mobile no.984512345, Hb 9.8", "mobile no.[PHONE], Hb 9.8"],
+  ])("scrubs a labeled phone number with a missed digit", (text, expected) => {
+    expect(findLeaks(text, terms)).toHaveLength(1);
+    const scrubbed = deidentify(text, terms);
+    expect(scrubbed).toBe(expected);
+    expect(findLeaks(scrubbed, terms)).toEqual([]);
+  });
+
+  it("redacts a recorded Latin name spoken in Devanagari", () => {
+    const record: KnownTerm[] = [{ word: "Sunita Verma", placeholder: "[PATIENT]" }];
+    expect(deidentify("नमस्ते सुनीता जी, BP 140/92।", record)).toBe("नमस्ते [PATIENT] जी, BP 140/92।");
+    expect(findLeaks("नमस्ते सुनिताजी", record)).toContain("सुनिताजी");
+    expect(findLeaks("BP 140/92", record)).toEqual([]);
+  });
+
   it("scrubs a phone number at the end of a sentence or glued to \"no.\"", () => {
     expect(deidentify("call 9845012345.", terms)).toBe("call [PHONE].");
     expect(deidentify("mobile no.9845012345 ok", terms)).toBe("mobile no.[PHONE] ok");
@@ -60,6 +84,7 @@ describe("deidentify", () => {
   it("leaves clinical words that sound like record names alone", () => {
     const withSagar: KnownTerm[] = [...terms, { word: "Sagar Patil", placeholder: "[DOCTOR]" }];
     expect(deidentify("sugar 110 fasting, Dr sent her for USG", withSagar)).toBe("sugar 110 fasting, Dr sent her for USG");
+    expect(deidentify("शुगर 110", withSagar)).toBe("शुगर 110");
   });
 
   it("matches short Latin names exactly only", () => {

@@ -40,6 +40,10 @@ describe("getClaimsBounded", () => {
     ).toBe(true);
   });
 
+  it("does not accept claims returned with an authentication error", async () => {
+    expect(await getClaimsBounded(client(async () => ({ data: { claims: { sub: "u1" } }, error: new Error("invalid session") })))).toMatchObject({ userId: undefined, failed: true });
+  });
+
   it("gives up after the timeout instead of waiting for a stuck refresh", async () => {
     const start = Date.now();
     const r = await getClaimsBounded(client(() => new Promise(() => {})), 50);

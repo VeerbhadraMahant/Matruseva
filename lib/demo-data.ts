@@ -95,8 +95,10 @@ export interface DemoDocumentRecord {
   created_at: string;
   patient_id: string | null;
   data_url?: string | null;
-  /** Which engine read the text (sarvam | tesseract | pdf-text). */
+  /** Which engine read the text (local | tesseract | pdf-text | mixed). */
   ocr_engine?: string | null;
+  ocr_pages?: import("./ocrPages").PageCoverage | null;
+  ocr_reviewed_at?: string | null;
 }
 
 export interface DemoNewborn {
@@ -598,6 +600,7 @@ export function getDemoSnapshot(): { rows: PatientRow[]; today: Date; todayIso: 
     const ga = gestationalAge(lmpParsed, today);
 
     const detail = getDemoPatientDetail(p.id);
+    if (!detail) throw new Error("Demo patient detail unavailable");
     const open = detail.careEvents.flatMap((event): OpenEvent[] =>
       event.status === "due" || event.status === "overdue" || event.status === "upcoming"
         ? [{
@@ -658,7 +661,7 @@ export function getDemoSnapshot(): { rows: PatientRow[]; today: Date; todayIso: 
 
 function computeDemoPatientDetail(id: string, today: Date, todayIso: string) {
   const store = getDemoStore();
-  const patientRaw = store.patients.find((p) => p.id === id) || store.patients[0];
+  const patientRaw = store.patients.find((p) => p.id === id);
   if (!patientRaw) return null;
 
   const lmpDate = patientRaw.lmp ? parseLocalDate(patientRaw.lmp) : new Date(today);
@@ -717,14 +720,17 @@ function computeDemoPatientDetail(id: string, today: Date, todayIso: string) {
     const completed = completedSet.has(event.id) || (oldId !== null && completedSet.has(oldId)) ||
       completedSet.has(event.name) ||
       (seeded && (event.id === "ce-1" || event.id === "ce-2" || event.id === "ce-3") && event.due_to < todayIso);
+    const missed = !completed && !seeded && patientRaw.createdAt
+      && event.due_to < toISODate(todayInClinicTimezone(new Date(patientRaw.createdAt)));
     const status: CareEventStatus = completed ? "done"
-      : !seeded && patientRaw.createdAt && event.due_to < toISODate(todayInClinicTimezone(new Date(patientRaw.createdAt))) ? "skipped"
+      : missed ? "skipped"
       : event.due_to < todayIso ? "overdue"
       : event.due_from <= todayIso ? "due"
       : "upcoming";
     return {
       ...event,
       completed_at: completed ? store.completedEventDates?.[patientRaw.id]?.[event.id] ?? (event.due_from < todayIso ? event.due_from : todayIso) : null,
+      skipped_reason: missed ? "late_booking" : null,
       status,
     };
   }).sort((a, b) => a.due_from.localeCompare(b.due_from));
@@ -809,7 +815,7 @@ function computeDemoPatientDetail(id: string, today: Date, todayIso: string) {
 
 export type DemoPatientDetailResult = NonNullable<ReturnType<typeof computeDemoPatientDetail>>;
 
-export function getDemoPatientDetail(id: string): DemoPatientDetailResult {
+export function getDemoPatientDetail(id: string): DemoPatientDetailResult | null {
   const today = todayInClinicTimezone();
   const todayIso = toISODate(today);
 
@@ -822,8 +828,8 @@ export function getDemoPatientDetail(id: string): DemoPatientDetailResult {
     return cached.data as DemoPatientDetailResult;
   }
 
-  const result = computeDemoPatientDetail(id, today, todayIso)!;
-  globalThis.__matrusetu_demo_detail_cache__.set(id, { todayIso, data: result });
+  const result = computeDemoPatientDetail(id, today, todayIso);
+  if (result) globalThis.__matrusetu_demo_detail_cache__.set(id, { todayIso, data: result });
   return result;
 }
 
@@ -962,13 +968,13 @@ export function addDemoPatient(data: {
   const newPatient: DemoPatientRaw = {
     id,
     name: data.name.trim(),
-    clinicPatientNo: data.clinicPatientNo || `ANC-${Math.floor(200 + Math.random() * 800)}`,
+    clinicPatientNo: data.clinicPatientNo || null,
     phone: data.phone || null,
     altPhone: data.altPhone || undefined,
     address: data.address || null,
-    age: data.age ?? 26,
-    gravida: data.gravida ?? 1,
-    para: data.para ?? 0,
+    age: data.age ?? null,
+    gravida: data.gravida ?? null,
+    para: data.para ?? null,
     bloodGroup: data.bloodGroup || null,
     rhNegative: data.rhNegative,
     weeksPregnant: Number(weeksPregnant.toFixed(1)),
@@ -980,18 +986,6 @@ export function addDemoPatient(data: {
     pregnancyStatus: "active",
     createdAt: new Date().toISOString(),
     obstetricQuestionnaire: data.obstetricQuestionnaire,
-    latestVisit: {
-      daysAgo: 0,
-      bpSys: 120,
-      bpDia: 80,
-      hb: 12.0,
-      fhr: 140,
-    },
-    overdueEvents: [],
-    dueEvents: [
-      { name: "Booking visit + Labs", kind: "test", dueInDays: 3 },
-      { name: "Dating / Viability scan", kind: "scan", dueInDays: 7 },
-    ],
   };
 
   store.patients.unshift(newPatient);
@@ -1196,7 +1190,7 @@ export function addDemoDocument(data: {
 
 export function updateDemoDocumentOcr(
   documentId: string,
-  ocr: { status: "done" | "failed"; text?: string | null; engine?: string | null },
+  ocr: { status: "done" | "failed"; text?: string | null; engine?: string | null; coverage?: import("./ocrPages").PageCoverage },
 ): boolean {
   const store = getDemoStore();
   const doc = store.documents?.find((d) => d.id === documentId);
@@ -1204,6 +1198,7 @@ export function updateDemoDocumentOcr(
   doc.ocr_status = ocr.status;
   doc.ocr_text = ocr.text || null;
   doc.ocr_engine = ocr.engine ?? null;
+  doc.ocr_pages = ocr.coverage ?? null;
   saveDemoStore(store);
   invalidateDemoCache();
   return true;

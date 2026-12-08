@@ -20,6 +20,7 @@ interface TimelineEvent {
   dueFrom: string;
   dueTo: string;
   status: CareEventStatus;
+  skippedReason?: string | null;
 }
 
 const pct = (days: number) => `${(Math.min(Math.max(days, 0), TOTAL_DAYS) / TOTAL_DAYS) * 100}%`;
@@ -51,7 +52,7 @@ export async function PregnancyTimeline({ lmp, gaDays, events }: { lmp: string; 
   const LANE_H = 16;
 
   return (
-    <div className="overflow-x-auto px-4 pt-1 pb-4">
+    <div className="overflow-x-auto px-4 pt-1 pb-4" role="region" aria-label={t("patientDetail.panel.timeline")} tabIndex={0}>
       <div className="relative min-w-[640px]">
         <div className="relative flex h-6 text-[12px] font-medium text-[var(--color-charcoal)]">
           <div className="border-l border-[var(--color-border-strong)] pl-1" style={{ width: pct(13 * 7) }}>
@@ -77,7 +78,7 @@ export async function PregnancyTimeline({ lmp, gaDays, events }: { lmp: string; 
                 name: careEventName(s.name, t),
                 from: Math.floor(s.start / 7),
                 to: Math.floor(s.end / 7),
-                status: careStatusLabel(s.status, t),
+                status: careStatusLabel(s.status, t, s.skippedReason),
               })}
               className={`absolute h-[10px] rounded-full ${BAR[s.status]}`}
               style={{

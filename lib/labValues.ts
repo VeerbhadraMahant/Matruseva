@@ -52,7 +52,10 @@ function readResult(text: string, re: RegExp): { value: number | null; shown: st
     const tok = raw.replace(/[()[\]]/g, "");
     if (!tok) continue;
     if (tok === "@R") shown.push(ranges[r++]);
-    else if (/^\d{1,3}(?:[.,]\d{1,3})?$/.test(tok)) (nums.push(tok), shown.push(tok));
+    else if (/^\d{1,3}(?:[.,]\d{1,3})?$/.test(tok)) {
+      nums.push(tok);
+      shown.push(tok);
+    }
     else if (!RESULT_FILLER.test(tok)) break;
   }
   if (!shown.length) return null;

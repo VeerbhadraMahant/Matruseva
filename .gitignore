@@ -20,6 +20,7 @@ next-env.d.ts
 .matrusetu-demo-store.json
 
 # Serwist-generated service worker (built from app/sw.ts)
+public/ocr-assets/
 public/sw.js
 public/sw.js.map
 public/swe-worker*.js

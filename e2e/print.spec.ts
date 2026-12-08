@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { demoSignIn, PATIENT } from "./helpers/demo";
 
-/** Print layout: only <main> prints, no app chrome, report buttons hidden, report fits 2 pages. Needs DEMO_MODE=1. */
+/** Print layout: only <main> prints, no app chrome, report buttons hidden, compact report fits one page. Needs DEMO_MODE=1. */
 
 for (const route of [`/patients/${PATIENT}/report`, `/patients/${PATIENT}`]) {
   test.describe(`print media: ${route.endsWith("report") ? "report" : "patient page"}`, () => {
@@ -36,11 +36,11 @@ for (const route of [`/patients/${PATIENT}/report`, `/patients/${PATIENT}`]) {
   });
 }
 
-test("report: content visible, buttons hidden, PDF is at most 2 pages", async ({ page }) => {
+test("report: content visible, buttons hidden, PDF is one page for the synthetic fixture", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await demoSignIn(page);
   await page.goto(`/patients/${PATIENT}/report`);
-  const report = page.locator(".rpt-doc");
+  const report = page.locator(".clinical-print-summary");
   await expect(page.locator("main button:visible").first()).toBeVisible(); // toolbar buttons exist on screen
 
   await page.emulateMedia({ media: "print" });
@@ -48,9 +48,10 @@ test("report: content visible, buttons hidden, PDF is at most 2 pages", async ({
   await expect(report).toContainText("Pooja Deshmukh");
   expect(await page.locator("main button:visible").count(), "buttons must not print").toBe(0);
 
-  const pdf = await page.pdf({ format: "A4", preferCSSPageSize: true, printBackground: true });
+  const pdfPath = test.info().outputPath("synthetic-clinical-summary.pdf");
+  const pdf = await page.pdf({ path: pdfPath, format: "A4", preferCSSPageSize: true, printBackground: true });
+  await test.info().attach("Synthetic clinical summary", { path: pdfPath, contentType: "application/pdf" });
   // shortcut: counts page objects by regex (no PDF dependency); fine for Chromium output, which writes one /Type /Page per page.
   const pages = (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length;
-  expect(pages).toBeGreaterThanOrEqual(1);
-  expect(pages).toBeLessThanOrEqual(2);
+  expect(pages).toBe(1);
 });

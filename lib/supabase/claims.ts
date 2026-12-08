@@ -28,7 +28,7 @@ export async function getClaimsBounded(
     if (result === "timeout") return { failed: true, transient: true };
     const claims = result.data?.claims;
     return {
-      userId: claims?.sub,
+      userId: result.error ? undefined : claims?.sub,
       email: result.error ? undefined : claims?.email,
       failed: !!result.error,
     };

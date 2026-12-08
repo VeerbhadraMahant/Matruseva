@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { ashaContactLabel } from "@/lib/ashaContact";
+import { useState } from "react";
+import { flushSync } from "react-dom";
 import Link from "next/link";
 import {
   Printer,
@@ -8,7 +10,6 @@ import {
   ArrowLeft,
   Heartbeat,
   ShieldWarning,
-  CheckCircle,
   FileText,
   MagnifyingGlassPlus,
   X,
@@ -22,6 +23,9 @@ import type { PastObstetricHistory, FamilyPregnancyHistory, DiagnosticScanReport
 import { VoiceCounselorButton } from "@/components/VoiceCounselorModal";
 import { useLocale, useT } from "@/lib/i18n/provider";
 import { formatDate } from "@/lib/format";
+import { ClinicalPrintSummary } from "@/components/ClinicalPrintSummary";
+import { AshaContactEditor } from "@/components/AshaContactEditor";
+import type { CareEventStatus } from "@/lib/supabase/enums";
 import { careEventName, careStatusLabel } from "@/lib/clinicalLabels";
 
 export interface ReportVisit {
@@ -40,7 +44,8 @@ export interface ReportVisit {
 export interface ReportCareEvent {
   name: string;
   kind: string;
-  status: "done" | "due" | "overdue" | "upcoming";
+  status: CareEventStatus;
+  skippedReason?: string | null;
   completedAt?: string | null;
   dueTo?: string;
 }
@@ -68,8 +73,11 @@ export interface OnePagePatientReportProps {
     ashaName?: string;
     ashaPhone?: string;
   };
-  pastHistory: PastObstetricHistory;
-  familyHistory: FamilyPregnancyHistory;
+  pastHistory: PastObstetricHistory | null;
+  familyHistory: FamilyPregnancyHistory | null;
+  isDemo?: boolean;
+  canEditContact?: boolean;
+  questionnaire?: import("@/lib/obstetricQuestionnaire").ObstetricQuestionnaireData | null;
   scans: DiagnosticScanReport[];
   visits: ReportVisit[];
   careEvents: ReportCareEvent[];
@@ -80,6 +88,9 @@ export function OnePagePatientReport({
   patient,
   pastHistory,
   familyHistory,
+  isDemo = false,
+  canEditContact = false,
+  questionnaire,
   scans,
   visits,
   careEvents,
@@ -90,29 +101,33 @@ export function OnePagePatientReport({
   const d = (iso: string | null | undefined) => (iso ? formatDate(iso, locale) : "—");
   const [selectedScan, setSelectedScan] = useState<DiagnosticScanReport | null>(null);
   const [copied, setCopied] = useState(false);
-  const printAreaRef = useRef<HTMLDivElement>(null);
+  const [shareError, setShareError] = useState("");
+  const [printMode, setPrintMode] = useState<"summary" | "full">("summary");
 
-  const handlePrint = () => {
+  const handlePrint = (mode: "summary" | "full") => {
+    flushSync(() => setPrintMode(mode));
+    window.addEventListener("afterprint", () => setPrintMode("summary"), { once: true });
     window.print();
   };
 
   const handleShare = async () => {
     if (typeof window !== "undefined") {
       try {
+        setShareError("");
         await navigator.clipboard.writeText(window.location.href);
         setCopied(true);
         setTimeout(() => setCopied(false), 2500);
       } catch {
-        // Fallback
+        setShareError("Copy failed; copy the page address manually.");
       }
     }
   };
 
   const latestVisit = visits[0];
-  const isHighRisk = patient.risk !== "on_track" || patient.rhNegative || riskFlags.length > 0;
+  const isHighRisk = patient.rhNegative || riskFlags.length > 0;
 
   return (
-    <div className="min-h-screen bg-[var(--color-surface-1)]/60 text-[var(--color-foreground)] py-6 px-3 sm:px-6 print:min-h-0 print:p-0 print:bg-white">
+    <div data-print-mode={printMode} className="min-h-screen bg-[var(--color-surface-1)]/60 text-[var(--color-foreground)] py-6 px-3 sm:px-6 print:min-h-0 print:p-0 print:bg-white">
       {/* Top Floating Control Bar (Screen Only) */}
       <div className="max-w-5xl mx-auto mb-4 flex flex-wrap items-center justify-between gap-3 bg-[var(--color-background)] border border-[var(--color-border)] rounded-xl px-4 py-2.5 shadow-xs print:hidden">
         <div className="flex items-center gap-3">
@@ -139,7 +154,7 @@ export function OnePagePatientReport({
               phone: patient.phone,
               age: patient.age,
               gaWeeks: patient.gaWeeks,
-              trimester: (patient.trimester as 1 | 2 | 3) || 2,
+              trimester: (patient.trimester as 1 | 2 | 3 | null),
               bpSys: latestVisit?.bpSys ?? null,
               bpDia: latestVisit?.bpDia ?? null,
               hb: latestVisit?.hb ?? null,
@@ -160,20 +175,29 @@ export function OnePagePatientReport({
 
           <button
             type="button"
-            onClick={handlePrint}
+            onClick={() => handlePrint("summary")}
             className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-primary)] text-white px-3.5 py-1.5 text-[12px] font-semibold hover:bg-[var(--color-primary-hover)] transition-colors shadow-xs cursor-pointer"
           >
             <Printer size={15} weight="bold" />
             <span>{t("reports.dossier.print")}</span>
           </button>
+          <button
+            type="button"
+            onClick={() => handlePrint("full")}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] px-3.5 py-1.5 text-[12px] font-medium"
+          >
+            <Printer size={15} />
+            {t("reports.dossier.printFull")}
+          </button>
         </div>
       </div>
 
-      {/* Main Single-Sheet Obstetric Dossier Document */}
+      {shareError && <p role="alert" className="print:hidden">{shareError}</p>}
+      <ClinicalPrintSummary patient={patient} visits={visits} careEvents={careEvents} riskFlags={riskFlags} scans={scans} questionnaire={questionnaire} isDemo={isDemo} pastHistory={pastHistory} familyHistory={familyHistory} />
       <div
-        ref={printAreaRef}
-        className="rpt-doc max-w-5xl mx-auto bg-white border border-[var(--color-border)] shadow-md rounded-2xl p-6 sm:p-8 print:max-w-none print:border-none print:shadow-none print:p-0 print:rounded-none"
+        className="rpt-doc print:hidden max-w-5xl mx-auto bg-white border border-[var(--color-border)] shadow-md rounded-2xl p-6 sm:p-8 print:max-w-none print:border-none print:shadow-none print:p-0 print:rounded-none"
       >
+        {isDemo && <p className="mb-3 rounded border border-amber-300 bg-amber-50 p-2 font-bold text-amber-900">DEMO — synthetic patient data, not for clinical use</p>}
         {/* Document Header: Clinical Authority Banner */}
         <header className="rpt-card border-b-2 border-[var(--color-primary)] pb-4 mb-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -199,17 +223,17 @@ export function OnePagePatientReport({
                 {isHighRisk ? (
                   <span className="inline-flex items-center gap-1 text-red-700 bg-red-50 border-red-200 px-2.5 py-0.5 rounded-full">
                     <ShieldWarning size={14} weight="fill" />
-                    <span>{t("reports.dossier.hrp")}</span>
+                    <span>Recorded clinical alerts — review required</span>
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 text-emerald-800 bg-emerald-50 border-emerald-200 px-2.5 py-0.5 rounded-full">
-                    <CheckCircle size={14} weight="fill" />
-                    <span>{t("reports.dossier.routine")}</span>
+                  <span className="inline-flex items-center gap-1 text-amber-900 bg-amber-50 border-amber-200 px-2.5 py-0.5 rounded-full">
+                    <ShieldWarning size={14} />
+                    <span>No recorded alerts — clinical review required</span>
                   </span>
                 )}
               </div>
               <p className="text-[10px] text-[var(--color-charcoal)] font-mono">
-                RCH/OPD: <span className="font-semibold text-slate-900">{patient.clinicPatientNo || "ANC-REG"}</span>
+                RCH/OPD: <span className="font-semibold text-slate-900">{patient.clinicPatientNo || "Not recorded"}</span>
               </p>
             </div>
           </div>
@@ -223,7 +247,7 @@ export function OnePagePatientReport({
             <div>
               <span className="text-[10px] uppercase tracking-wider text-[var(--color-charcoal)] block">{t("reports.dossier.ageGpla")}</span>
               <span className="font-semibold text-slate-900">
-                {patient.age ? t("patientDetail.header.ageYears", { age: patient.age }) : "—"} · G{patient.gravida ?? 1}P{patient.para ?? 0}
+                {patient.age ? t("patientDetail.header.ageYears", { age: patient.age }) : "—"} · G{patient.gravida ?? "Not recorded"} P{patient.para ?? "Not recorded"}
               </span>
             </div>
             <div>
@@ -266,65 +290,19 @@ export function OnePagePatientReport({
               </h2>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-[11px] mb-2.5">
-              <div className="bg-[var(--color-surface-1)] p-2 rounded-lg">
-                <span className="text-[10px] text-[var(--color-charcoal)] block">{t("reports.dossier.prevMode")}</span>
-                <span className="font-bold text-slate-900 text-[12px]">
-                  {pastHistory.previousDeliveryMode === "LSCS" ? (
-                    <span className="text-amber-800">{t("reports.dossier.prevLscs")}</span>
-                  ) : pastHistory.previousDeliveryMode === "NVD" ? (
-                    t("clinical.delivery.NVD")
-                  ) : pastHistory.previousDeliveryMode === "None (Primi)" ? (
-                    t("reports.dossier.primi")
-                  ) : pastHistory.previousDeliveryMode.startsWith("Assisted") ? (
-                    t("reports.dossier.assisted")
-                  ) : (
-                    pastHistory.previousDeliveryMode
-                  )}
-                </span>
-              </div>
+            {questionnaire ? (
+              <dl className="space-y-2 text-[11px]">
+                {[
+                  ["Previous delivery", questionnaire.previousDeliveryMode],
+                  ["Prior complications", questionnaire.priorComplications?.join(", ")],
+                  ["Pregnancy loss", questionnaire.pastPregnancyLoss],
+                  ["Previous birth weight", questionnaire.pastBirthWeight],
+                  ["Interpregnancy interval", questionnaire.interpregnancyInterval],
+                  ["Clinician notes", questionnaire.doctorNotes],
+                ].map(([label, value]) => <div key={label}><dt className="font-semibold">{label}</dt><dd>{!value || value === "unknown" ? "Not recorded" : value}</dd></div>)}
+              </dl>
+            ) : pastHistory ? <p className="text-[11px]">{pastHistory.notes}</p> : <p className="text-amber-800">Not recorded</p>}
 
-              <div className="bg-[var(--color-surface-1)] p-2 rounded-lg">
-                <span className="text-[10px] text-[var(--color-charcoal)] block">{t("reports.dossier.pastComplications")}</span>
-                <span className="font-semibold text-slate-900">
-                  {pastHistory.pastPreEclampsia || pastHistory.pastGDM || pastHistory.pastPPH ? (
-                    <span className="text-red-700 font-bold">
-                      {[
-                        pastHistory.pastPreEclampsia && "Pre-eclampsia",
-                        pastHistory.pastGDM && t("reports.dossier.gdm"),
-                        pastHistory.pastPPH && "PPH",
-                      ]
-                        .filter(Boolean)
-                        .join(", ")}
-                    </span>
-                  ) : (
-                    <span className="text-emerald-800">{t("reports.dossier.noneReported")}</span>
-                  )}
-                </span>
-              </div>
-
-              <div className="bg-[var(--color-surface-1)] p-2 rounded-lg">
-                <span className="text-[10px] text-[var(--color-charcoal)] block">{t("reports.dossier.pastMiscarriages")}</span>
-                <span className={`font-semibold ${pastHistory.pastMiscarriages > 0 ? "text-amber-700 font-bold" : "text-slate-900"}`}>
-                  {pastHistory.pastMiscarriages > 0 ? t("reports.dossier.abortions", { count: pastHistory.pastMiscarriages }) : t("reports.dossier.nilZero")}
-                  {pastHistory.pastStillbirths > 0 && ` · ${t("reports.dossier.stillbirths", { count: pastHistory.pastStillbirths })}`}
-                </span>
-              </div>
-
-              <div className="bg-[var(--color-surface-1)] p-2 rounded-lg">
-                <span className="text-[10px] text-[var(--color-charcoal)] block">{t("reports.dossier.interval")}</span>
-                <span className="font-semibold text-slate-900">
-                  {pastHistory.interPregnancyMonths ? t("common.unit.month", { count: pastHistory.interPregnancyMonths }) : t("reports.dossier.firstPreg")}
-                </span>
-              </div>
-            </div>
-
-            {pastHistory.notes && (
-<p className="text-[11px] text-slate-700 bg-amber-50/50 border border-amber-200/50 rounded-lg p-2 leading-relaxed">
-              <span className="font-semibold text-amber-900">{t("reports.dossier.clinicalNote")}</span>
-              {pastHistory.notes}
-            </p>
-)}
           </div>
 
           {/* Section 2: Family Pregnancy & Genetic History */}
@@ -336,58 +314,8 @@ export function OnePagePatientReport({
               </h2>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-[11px] mb-2.5">
-              <div className="bg-[var(--color-surface-1)] p-2 rounded-lg">
-                <span className="text-[10px] text-[var(--color-charcoal)] block">{t("reports.dossier.famPih")}</span>
-                <span className="font-semibold">
-                  {familyHistory.familyPreEclampsia ? (
-                    <span className="text-red-700 font-bold">{t("reports.dossier.famPihYes")}</span>
-                  ) : (
-                    <span className="text-slate-800">{t("reports.dossier.famPihNo")}</span>
-                  )}
-                </span>
-              </div>
+            <p className="text-[11px]">{questionnaire ? questionnaire.familyComplications?.join(", ") || "Not recorded" : familyHistory?.notes || "Not recorded"}</p>
 
-              <div className="bg-[var(--color-surface-1)] p-2 rounded-lg">
-                <span className="text-[10px] text-[var(--color-charcoal)] block">{t("reports.dossier.famDiabetes")}</span>
-                <span className="font-semibold">
-                  {familyHistory.familyDiabetes ? (
-                    <span className="text-amber-800 font-bold">{t("reports.dossier.famDiabetesYes")}</span>
-                  ) : (
-                    <span className="text-slate-800">{t("reports.dossier.negative")}</span>
-                  )}
-                </span>
-              </div>
-
-              <div className="bg-[var(--color-surface-1)] p-2 rounded-lg">
-                <span className="text-[10px] text-[var(--color-charcoal)] block">{t("reports.dossier.twins")}</span>
-                <span className="font-semibold">
-                  {familyHistory.familyTwins ? (
-                    <span className="text-indigo-800 font-bold">{t("reports.dossier.twinsYes")}</span>
-                  ) : (
-                    <span className="text-slate-800">{t("reports.dossier.no")}</span>
-                  )}
-                </span>
-              </div>
-
-              <div className="bg-[var(--color-surface-1)] p-2 rounded-lg">
-                <span className="text-[10px] text-[var(--color-charcoal)] block">{t("reports.dossier.genetic")}</span>
-                <span className="font-semibold text-slate-800">
-                  {familyHistory.familyGeneticAnomalies ? (
-                    <span className="text-red-700 font-bold">{t("reports.dossier.geneticFlag")}</span>
-                  ) : (
-                    t("reports.dossier.nilReported")
-                  )}
-                </span>
-              </div>
-            </div>
-
-            {familyHistory.notes && (
-<p className="text-[11px] text-slate-700 bg-indigo-50/40 border border-indigo-200/50 rounded-lg p-2 leading-relaxed">
-              <span className="font-semibold text-indigo-950">{t("reports.dossier.familialRisk")}</span>
-              {familyHistory.notes}
-            </p>
-)}
           </div>
         </div>
 
@@ -433,10 +361,10 @@ export function OnePagePatientReport({
                     ? "text-red-700"
                     : latestVisit?.hb && latestVisit.hb < 11.0
                     ? "text-amber-700"
-                    : "text-emerald-800"
+                    : "text-slate-900"
                 }`}
               >
-                {latestVisit?.hb ? `${latestVisit.hb}` : "—"}
+                {latestVisit?.hb ? `${latestVisit.hb}` : "Not recorded"}
               </span>
               <span className="text-[9px] text-[var(--color-charcoal)] block">g/dL</span>
             </div>
@@ -473,11 +401,12 @@ export function OnePagePatientReport({
 
             <div className="bg-[var(--color-surface-1)] p-2 rounded-lg border border-[var(--color-border)]/50">
               <span className="text-[10px] text-[var(--color-charcoal)] block uppercase">{t("reports.dossier.urine")}</span>
-              <span className="text-[13px] font-bold font-mono text-slate-800 mt-0.5 block">{t("reports.dossier.nilNil")}</span>
+              <span className="text-[13px] font-bold font-mono text-slate-800 mt-0.5 block">Not recorded</span>
               <span className="text-[9px] text-[var(--color-charcoal)] block">{t("reports.dossier.dipstick")}</span>
             </div>
           </div>
 
+          {!latestVisit && <p className="text-amber-800 text-[11px]">No visits recorded.</p>}
           {/* Vitals History Progression Table */}
           {visits.length > 0 && (
             <div className="rpt-card overflow-x-auto print:overflow-visible rounded-lg border border-[var(--color-border)]/70">
@@ -495,7 +424,7 @@ export function OnePagePatientReport({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-border)]/40 font-mono">
-                  {visits.slice(0, 4).map((v, idx) => (
+                  {visits.map((v, idx) => (
                     <tr key={idx} className="hover:bg-[var(--color-surface-1)]/40">
                       <td className="py-1.5 px-3 font-semibold text-slate-900 whitespace-nowrap">{d(v.visitDate)}</td>
                       <td className="py-1.5 px-2 text-slate-700">{v.gaWeeks || "—"}</td>
@@ -529,7 +458,7 @@ export function OnePagePatientReport({
                       <td className="py-1.5 px-2 text-slate-800">{v.fhr ?? "—"}</td>
                       <td className="py-1.5 px-2 text-slate-800">{v.fundalHeight ?? "—"}</td>
                       <td className="py-1.5 px-3 font-sans text-slate-700 text-[10px] max-w-44 break-words">
-                        {v.notes || t("reports.dossier.routineFollowup")}
+                        {v.notes || "Not recorded"}
                       </td>
                     </tr>
                   ))}
@@ -555,6 +484,7 @@ export function OnePagePatientReport({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-3 gap-3 print:gap-1.5">
+            {scans.length === 0 && <p className="text-amber-800 text-[11px]">No verified diagnostic results recorded in this summary. Review original patient documents.</p>}
             {scans.map((scan) => (
               <div
                 key={scan.id}
@@ -591,7 +521,7 @@ export function OnePagePatientReport({
                   </p>
 
                   <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--color-border)]/40 pt-1.5">
-                    {scan.keyMetrics.slice(0, 3).map((metric, mIdx) => (
+                    {scan.keyMetrics.map((metric, mIdx) => (
                       <span
                         key={mIdx}
                         className={`text-[9px] px-1.5 py-0.5 rounded font-mono ${
@@ -625,7 +555,8 @@ export function OnePagePatientReport({
             </div>
 
             <div className="space-y-1.5 print:space-y-1 text-[11px]">
-              {careEvents.slice(0, 5).map((ce, cIdx) => (
+              {careEvents.length === 0 && <p className="text-amber-800">No care milestones recorded.</p>}
+              {careEvents.map((ce, cIdx) => (
                 <div
                   key={cIdx}
                   className="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-[var(--color-surface-1)]/60"
@@ -640,11 +571,7 @@ export function OnePagePatientReport({
                         : "bg-amber-100 text-amber-800"
                     }`}
                   >
-                    {ce.status === "done"
-                      ? t("clinical.status.completed")
-                      : ce.status === "overdue"
-                      ? careStatusLabel("overdue", t)
-                      : t("clinical.status.dueSoon")}
+                    {careStatusLabel(ce.status, t, ce.skippedReason)}
                   </span>
                 </div>
               ))}
@@ -671,26 +598,17 @@ export function OnePagePatientReport({
                     {riskFlags.map((flag, fIdx) => (
                       <li key={fIdx}>{flag}</li>
                     ))}
-                    {pastHistory.previousDeliveryMode === "LSCS" && (
-                      <li>{t("reports.dossier.prevCs")}</li>
-                    )}
-                    {patient.rhNegative && (
-                      <li>{t("reports.dossier.rhNegAdvice")}</li>
-                    )}
+                    {patient.rhNegative && riskFlags.length === 0 && <li>{t("clinical.flag.rh_neg")}</li>}
                   </ul>
                 </div>
 
-                <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2 text-[10px] text-emerald-900">
-                  <span className="font-bold">{t("reports.dossier.pmsma")}</span>
-                  {t("reports.dossier.pmsmaBody")}
-                </div>
               </div>
             ) : (
-              <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 text-center">
-                <CheckCircle size={24} weight="fill" className="text-emerald-700 mx-auto mb-1.5" />
-                <p className="text-[12px] font-bold text-emerald-900">{t("reports.dossier.lowRisk")}</p>
-                <p className="text-[10px] text-emerald-700 mt-0.5">
-                  {t("reports.dossier.lowRiskBody")}
+              <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-center">
+                <ShieldWarning size={24} className="text-amber-800 mx-auto mb-1.5" />
+                <p className="text-[12px] font-bold text-amber-900">No recorded alerts — risk not established</p>
+                <p className="text-[10px] text-amber-800 mt-0.5">
+                  Missing measurements cannot establish normal clinical status.
                 </p>
               </div>
             )}
@@ -707,20 +625,25 @@ export function OnePagePatientReport({
               </div>
               {patient.ashaName && (
               <span className="text-[10px]">
-                {t("reports.dossier.asha")} <span className="font-semibold text-slate-800">{patient.ashaName}</span>{patient.ashaPhone && ` (${patient.ashaPhone})`}
+                {t("reports.dossier.asha")} <span className="font-semibold text-slate-800">{ashaContactLabel(patient.ashaName, patient.ashaPhone)}</span>
               </span>
               )}
             </div>
 
             <div className="text-right">
               <span className="text-[10px] block font-mono">
-                Verified: Dr. Demo, MBBS, DGO · Reg: MCI-41920
+                Clinician verification not recorded
               </span>
               <span className="text-[9px] text-slate-400">
-                {t("reports.dossier.footerStamp")}
+                Clinical review required
               </span>
             </div>
           </div>
+          {canEditContact && (
+            <div className="print:hidden">
+              <AshaContactEditor patientId={patient.id} name={patient.ashaName} phone={patient.ashaPhone} />
+            </div>
+          )}
         </footer>
         <p className="hidden print:block mt-2 border-t border-slate-300 pt-1 text-[10px] text-slate-600">
           MatruSetu · {patient.clinicName || t("reports.dossier.defaultClinic")} · {patient.name}

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createHmac } from "node:crypto";
 import { NextRequest } from "next/server";
 
-const handle = vi.fn(async () => ({ replyText: "ok" }));
+const { handle } = vi.hoisted(() => ({ handle: vi.fn(async () => ({ replyText: "ok" })) }));
 vi.mock("@/lib/whatsappBot", () => ({ handleIncomingWhatsAppMessage: handle }));
 
 import { GET, POST } from "./route";
@@ -19,10 +19,29 @@ const post = (b: string, sig?: string) =>
     headers: sig ? { "x-hub-signature-256": sig } : {},
   });
 
-beforeEach(() => handle.mockClear());
+beforeEach(() => {
+  handle.mockClear();
+  vi.stubEnv("ENABLE_WHATSAPP_WEBHOOK", "1");
+});
 afterEach(() => vi.unstubAllEnvs());
 
 describe("whatsapp webhook", () => {
+  it("stays disabled by default even when signing secrets exist", async () => {
+    vi.stubEnv("ENABLE_WHATSAPP_WEBHOOK", "");
+    vi.stubEnv("WHATSAPP_APP_SECRET", "s");
+    vi.stubEnv("WHATSAPP_VERIFY_TOKEN", "real");
+    const verify = new NextRequest("http://x/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=real&hub.challenge=c");
+    expect((await GET(verify)).status).toBe(404);
+    expect((await POST(post(body, sign(body, "s")))).status).toBe(404);
+    expect(handle).not.toHaveBeenCalled();
+  });
+
+  it("rejects a request beyond the body limit", async () => {
+    vi.stubEnv("WHATSAPP_APP_SECRET", "s");
+    expect((await POST(post("a".repeat(256 * 1024 + 1)))).status).toBe(413);
+    expect(handle).not.toHaveBeenCalled();
+  });
+
   it("GET rejects the old default token and an unset token", async () => {
     const url = "http://x/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=matrusetu_secret&hub.challenge=c";
     expect((await GET(new NextRequest(url))).status).toBe(403);

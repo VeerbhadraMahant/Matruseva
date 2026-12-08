@@ -28,7 +28,9 @@ export default async function PostnatalSummaryPage({ params }: { params: Promise
     patient = (getDemoPatientDetail(id)?.patient as unknown as typeof patient) ?? null;
   } else {
     const supabase = await createClient();
-    patient = (await supabase.from("patients").select("name, age, clinic_patient_no").eq("id", id).maybeSingle()).data;
+    const result = await supabase.from("patients").select("name, age, clinic_patient_no").eq("id", id).maybeSingle();
+    if (result.error) throw new Error("Postnatal patient details unavailable. Retry.");
+    patient = result.data;
   }
   if (!patient) notFound();
 
@@ -98,7 +100,7 @@ export default async function PostnatalSummaryPage({ params }: { params: Promise
           </dl>
           <p className="mt-2 text-[12px]">
             <span className="font-semibold">{t("postnatalSummary.motherFlags")}: </span>
-            {pn.motherFlags.length ? pn.motherFlags.map(flag).join(", ") : t("postnatalSummary.none")}
+            {pn.motherFlags.length ? pn.motherFlags.map(flag).join(", ") : "No recorded alerts — clinical review required"}
             <span className="text-slate-500"> · {t("postnatalSummary.dayAfter", { day: pn.newborns[0].dayOfLife })}</span>
           </p>
         </section>

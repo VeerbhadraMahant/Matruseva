@@ -1,27 +1,23 @@
-# End-to-end specs
+# End-to-end tests
 
-Local/manual only (not in CI). Start the app in demo mode, then run Playwright:
+Run these scenarios with synthetic data in a throwaway worktree or deployment. Use a separate local Supabase instance for the database-backed golden path.
 
-```
-DEMO_MODE=1 npx next dev -p 3000          # PowerShell: $env:DEMO_MODE='1'; npx next dev -p 3000
-npx playwright test e2e/print.spec.ts e2e/documents.spec.ts e2e/voice-scribe.spec.ts e2e/api-guards.spec.ts
-```
+## Production build in demo mode
 
-Point at another port with `PLAYWRIGHT_BASE_URL=http://localhost:3104` (default is `http://localhost:3000`).
+1. Run `npm ci`, `npm run ocr:assets` and `npm run build` with isolated configuration. Set DEMO_MODE=1 and set the Supabase URL to a loopback-only address. Point LOCAL_LLM_URL at a local Ollama service or leave local inference unavailable when exercising the browser Tesseract fallback.
+2. Run `npm run start -- --hostname 127.0.0.1 --port 3117` with the same demo environment.
+3. From another terminal, set DEMO_MODE=1 and PLAYWRIGHT_BASE_URL=http://127.0.0.1:3117, then run `npm run test:e2e`. Install the Playwright Chromium browser with `npx playwright install chromium`. An installed Chrome can be selected with PLAYWRIGHT_CHROMIUM_CHANNEL=chrome if the browser download is unavailable.
 
-## Print, documents, voice scribe, API guards
+The demo UI tests write only to the local gitignored `.matrusetu-demo-store.json`. Use a fresh worktree or explicitly reset the disposable demo dataset before repeating assertions against the initial fixtures. The A4 summary spec attaches a synthetic PDF under the Playwright test output.
 
-| Spec | Covers |
-| --- | --- |
-| `print.spec.ts` | In print media the report and patient pages hide the sidebar, top bar and bottom tab bar; report buttons are hidden; the report PDF is at most 2 pages. |
-| `documents.spec.ts` | Upload on `/documents` is OCR'd (never stuck on "Reading"), extracted Hb/BP values are shown, assigning moves it from Inbox to Processed and onto the patient page; upload from the patient page attaches to that patient. |
-| `voice-scribe.spec.ts` | Visit-form voice scribe with Chrome's fake mic (`fixtures/vitals-en.wav`): mocked `/api/voice-vitals` transcript fills the rows and Apply fills the form; a failed transcription ends in a clear error, not a stuck spinner. |
-| `api-guards.spec.ts` | Anonymous POSTs to `/api/voice-vitals` and `/api/ocr` are rejected; empty, wrong-type and oversize bodies get a 4xx. |
+## Database golden path and local speech
 
-Env gates and notes:
+Run only `npm run test:e2e -- e2e/golden-path.spec.ts` with an app started against the disposable Supabase project and DEMO_MODE=0. Set the local Supabase URL and the corresponding disposable test keys in the shell. The golden-path test checks that both the application and API use loopback origins.
 
-- `DEMO_MODE=1` is required on the server (signs in through "Demo sign in" and stores data in the local `.matrusetu-demo-store.json`, not Supabase). Each documents run adds demo documents to that store; delete the file to reset.
-- `RUN_VOICE_E2E=1` also runs the real-Sarvam voice test (asserts 120/80, 58 kg, Hb 10.5). It spends Sarvam credit; without it the API is mocked.
-- `RUN_SCRIBE_E2E=1` enables the existing consultation scribe spec (also paid).
-- Document OCR is real: if `SARVAM_API_KEY` is set on the server the upload calls Sarvam, otherwise the browser falls back to Tesseract. If OCR yields no text, the extracted-values assertion is skipped with an annotation.
-- `fixtures/lab-report.png` is a typed lab slip (Hb 10.5 g/dL, BP 120/80 mmHg). `fixtures/vitals-en.wav` was generated with Windows SAPI.
+Set RUN_VOICE_E2E=1 for the real local speech route and RUN_SCRIBE_E2E=1 for the full local consultation workflow. The consultation spec requires the configured local STT service, Ollama, and a local CONSULT_JOB_SECRET. The ordinary demo suite exercises the mocked transcript and service failure behavior.
+
+## Fixture evidence
+
+- `fixtures/lab-report.png` is a typed synthetic lab slip with Hb 10.5 g/dL and BP 120/80 mmHg. Document OCR uses local Tesseract or the configured local OCR service. Check every reported page outcome before accepting extraction.
+- `fixtures/vitals-en.wav` is synthetic speech generated with Windows SAPI.
+- Browser traces, PDFs, and demo store files remain outside commits.

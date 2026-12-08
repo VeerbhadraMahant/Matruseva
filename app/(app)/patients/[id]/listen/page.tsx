@@ -37,7 +37,7 @@ export default async function PatientListenPage({
     patient = demo.patient as unknown as PatientRecord;
     visits = demoVisitsToRecords(demo.visits);
   } else {
-    const [{ data: p }, { data: vList }] = await Promise.all([
+    const [patientResult, visitResult] = await Promise.all([
       supabase.from("patients").select("*").eq("id", id).maybeSingle(),
       supabase
         .from("visits")
@@ -47,6 +47,9 @@ export default async function PatientListenPage({
         .limit(1),
     ]);
 
+    if (patientResult.error || visitResult.error) return <div role="alert">Unable to load clinical data — please retry.</div>;
+    const p = patientResult.data;
+    const vList = visitResult.data;
     if (!p) notFound();
     patient = p;
     visits = vList ?? [];

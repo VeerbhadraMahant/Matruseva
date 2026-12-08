@@ -197,7 +197,7 @@ const BP_STRONG_SEP = "\\s*(?:\\/|by|over|बाय|बटा|ओवर)\\s*";
 
 const KW_BP = kw(["bp", "b p", "blood pressure", "raktachap", "raktdaab", "raktadab", "बीपी", "ब्लड प्रेशर", "रक्तचाप", "रक्तदाब", "रक्त दाब"]);
 const KW_WEIGHT = kw(["weight", "wt", "vajan", "wazan", "vazan", "bhaar", "वजन", "वज़न", "वजन", "भार"]);
-const KW_HB = kw(["hb", "haemoglobin", "hemoglobin", "hemo", "हीमोग्लोबिन", "हिमोग्लोबिन", "हेमोग्लोबिन", "एचबी", "हिमोग्लोबीन"]);
+const KW_HB = kw(["hb", "haemoglobin", "hemoglobin", "hema globin", "hemo globin", "himagloban", "hemo", "हीमोग्लोबिन", "हिमोग्लोबिन", "हेमोग्लोबिन", "एचबी", "हिमोग्लोबीन"]);
 const KW_FHR = kw([
   "fhr", "fetal heart rate", "fetal heart", "foetal heart", "baby heart", "heart rate", "fhs", "dhadkan", "thoke",
   "एफएचआर", "धड़कन", "धडकन", "ठोके", "हृदय गति",
@@ -219,7 +219,11 @@ function first(norm: string, patterns: RegExp[]): Match | null {
     const key = (m: RegExpMatchArray) => `${m[1]}/${m[2] ?? ""}`;
     const seen = new Set([key(all[0])]);
     const extra: Match[] = [];
-    for (const m of all.slice(1)) if (!seen.has(key(m))) (seen.add(key(m)), extra.push({ a: m[1], b: m[2], extra: [] }));
+    for (const m of all.slice(1)) {
+      if (seen.has(key(m))) continue;
+      seen.add(key(m));
+      extra.push({ a: m[1], b: m[2], extra: [] });
+    }
     return { a: all[0][1], b: all[0][2], extra };
   }
   return null;

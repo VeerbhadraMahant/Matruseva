@@ -29,7 +29,7 @@ export interface NutritionPatientData {
   patientName: string;
   phone?: string | null;
   gaWeeks?: number | null;
-  trimester?: 1 | 2 | 3;
-  hb?: number | null;
+  trimester?: 1 | 2 | 3 | null;
+  hb: number | null;
   clinicName?: string;
 }

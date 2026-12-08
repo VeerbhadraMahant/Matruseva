@@ -40,12 +40,12 @@ async function loadVisit(
   patientId: string,
   code: PostnatalVisitCode,
   isDemo: boolean,
-): Promise<{ due_from: string; completed_at: string | null } | null> {
+): Promise<{ due_from: string; completed_at: string | null; updated_at?: string } | null> {
   if (isDemo) return getDemoPostnatalData(patientId).visits.find((v) => v.code === code) ?? null;
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("postnatal_visits")
-    .select("due_from, completed_at")
+    .select("due_from, completed_at, updated_at")
     .eq("patient_id", patientId)
     .eq("code", code)
     .maybeSingle();
@@ -88,7 +88,7 @@ export async function recordPostnatalVisit(
       if (!ok) return { error: t("postnatal.error.notFound") };
     } else {
       const supabase = await createClient();
-      const { data, error } = await supabase.from("postnatal_visits")
+      const update = supabase.from("postnatal_visits")
         .update({
           ...(!visit.completed_at && { completed_at: new Date().toISOString(), completed_by: me.userId }),
           mother_findings: mother.data as unknown as Json,
@@ -97,20 +97,21 @@ export async function recordPostnatalVisit(
         })
         .eq("patient_id", patientId)
         .eq("code", code)
-        .eq("clinic_id", me.clinicId)
-        .select("id")
-        .maybeSingle();
+        .eq("clinic_id", me.clinicId);
+      if (!visit.completed_at) update.is("completed_at", null);
+      if (visit.updated_at !== undefined) update.eq("updated_at", visit.updated_at);
+      const { data, error } = await update.select("id").maybeSingle();
       if (error) {
-        console.error("postnatal-actions: write failed", error);
+        console.error("postnatal-actions: write failed", error.code);
         return { error: t("common.error.generic") };
       }
-      if (!data) return { error: t("postnatal.error.notFound") };
+      if (!data) return { error: t("postnatal.error.visitChanged") };
     }
 
     revalidatePostnatalViews(patientId);
     return { error: null };
   } catch (err) {
-    console.error("postnatal-actions: unexpected failure", err);
+    console.error("postnatal-actions: unexpected failure", err instanceof Error ? err.name : "database error");
     return { error: t("postnatal.error.dbConnection") };
   }
 }

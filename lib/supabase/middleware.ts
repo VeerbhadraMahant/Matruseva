@@ -50,6 +50,7 @@ export async function updateSession(request: NextRequest) {
     if (pathname === "/" || pathname.startsWith("/offline") || pathname.startsWith("/api/whatsapp") || isListenPath(pathname)) {
       return response;
     }
+    if (pathname.startsWith("/api/")) return NextResponse.json({ code: "auth_unavailable" }, { status: 503 });
     return new NextResponse("Service unavailable: authentication is not configured.", { status: 503 });
   }
 
@@ -82,6 +83,9 @@ export async function updateSession(request: NextRequest) {
   const { userId: user, failed, transient } = await getClaimsBounded(supabase);
 
   if (!user) {
+    const unavailable = failed && request.cookies.getAll().some(c => isSupabaseAuthCookie(c.name));
+    if (pathname.startsWith("/api/")) return NextResponse.json({ code: unavailable ? "auth_unavailable" : "unauthorized" }, { status: unavailable ? 503 : 401 });
+    if (unavailable) return new NextResponse("Unable to verify the session. Retry.", { status: 503 });
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     const redirect = NextResponse.redirect(url);

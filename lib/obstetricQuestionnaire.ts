@@ -7,19 +7,19 @@ import { z } from "zod";
 import type { PastObstetricHistory, FamilyPregnancyHistory } from "./obstetricReportData";
 
 export interface ObstetricQuestionnaireData {
-  previousDeliveryMode: "Primi" | "NVD" | "LSCS" | "Instrumental";
+  previousDeliveryMode: "Primi" | "NVD" | "LSCS" | "Instrumental" | "unknown";
   priorComplications: string[]; // ["preeclampsia", "gdm", "pph", "preterm", "none"]
-  pastPregnancyLoss: "0" | "1" | "2+" | "stillbirth";
-  pastBirthWeight: "normal" | "low" | "high" | "na";
-  interpregnancyInterval: "<18m" | "18m-5y" | ">5y" | "na";
+  pastPregnancyLoss: "0" | "1" | "2+" | "stillbirth" | "unknown";
+  pastBirthWeight: "normal" | "low" | "high" | "na" | "unknown";
+  interpregnancyInterval: "<18m" | "18m-5y" | ">5y" | "na" | "unknown";
   familyComplications: string[]; // ["preeclampsia", "diabetes", "twins", "anemia", "none"]
   chronicConditions: string[]; // ["hypertension", "thyroid", "cardiac", "asthma_epilepsy", "none"]
   doctorNotes?: string;
   // MoHFW high-risk intake fields. Optional: questionnaires saved before they existed lack them.
   heightCm?: number;
   bookingWeightKg?: number;
-  previousCaesareans?: "0" | "1" | "2+";
-  multiplePregnancy?: "single" | "twins" | "triplets+";
+  previousCaesareans?: "0" | "1" | "2+" | "unknown";
+  multiplePregnancy?: "single" | "twins" | "triplets+" | "unknown";
   hivStatus?: ScreeningStatus;
   syphilisStatus?: ScreeningStatus;
   hepBStatus?: ScreeningStatus;
@@ -28,34 +28,34 @@ export interface ObstetricQuestionnaireData {
 export type ScreeningStatus = "unknown" | "negative" | "positive";
 
 export const DEFAULT_OBSTETRIC_QUESTIONNAIRE: ObstetricQuestionnaireData = {
-  previousDeliveryMode: "Primi",
-  priorComplications: ["none"],
-  pastPregnancyLoss: "0",
-  pastBirthWeight: "na",
-  interpregnancyInterval: "na",
-  familyComplications: ["none"],
-  chronicConditions: ["none"],
+  previousDeliveryMode: "unknown",
+  priorComplications: [],
+  pastPregnancyLoss: "unknown",
+  pastBirthWeight: "unknown",
+  interpregnancyInterval: "unknown",
+  familyComplications: [],
+  chronicConditions: [],
   doctorNotes: "",
-  previousCaesareans: "0",
-  multiplePregnancy: "single",
+  previousCaesareans: "unknown",
+  multiplePregnancy: "unknown",
   hivStatus: "unknown",
   syphilisStatus: "unknown",
   hepBStatus: "unknown",
 };
 
 export const obstetricQuestionnaireSchema = z.object({
-  previousDeliveryMode: z.enum(["Primi", "NVD", "LSCS", "Instrumental"]).default("Primi"),
+  previousDeliveryMode: z.enum(["Primi", "NVD", "LSCS", "Instrumental", "unknown"]).default("unknown"),
   priorComplications: z.array(z.string()).default([]),
-  pastPregnancyLoss: z.enum(["0", "1", "2+", "stillbirth"]).default("0"),
-  pastBirthWeight: z.enum(["normal", "low", "high", "na"]).default("na"),
-  interpregnancyInterval: z.enum(["<18m", "18m-5y", ">5y", "na"]).default("na"),
+  pastPregnancyLoss: z.enum(["0", "1", "2+", "stillbirth", "unknown"]).default("unknown"),
+  pastBirthWeight: z.enum(["normal", "low", "high", "na", "unknown"]).default("unknown"),
+  interpregnancyInterval: z.enum(["<18m", "18m-5y", ">5y", "na", "unknown"]).default("unknown"),
   familyComplications: z.array(z.string()).default([]),
   chronicConditions: z.array(z.string()).default([]),
   doctorNotes: z.string().optional().default(""),
   heightCm: z.number().min(120).max(200).optional(),
   bookingWeightKg: z.number().min(30).max(200).optional(),
-  previousCaesareans: z.enum(["0", "1", "2+"]).default("0"),
-  multiplePregnancy: z.enum(["single", "twins", "triplets+"]).default("single"),
+  previousCaesareans: z.enum(["0", "1", "2+", "unknown"]).default("unknown"),
+  multiplePregnancy: z.enum(["single", "twins", "triplets+", "unknown"]).default("unknown"),
   hivStatus: z.enum(["unknown", "negative", "positive"]).default("unknown"),
   syphilisStatus: z.enum(["unknown", "negative", "positive"]).default("unknown"),
   hepBStatus: z.enum(["unknown", "negative", "positive"]).default("unknown"),
@@ -101,11 +101,9 @@ export function parseQuestionnaireForm(raw: Record<string, FormDataEntryValue>) 
  */
 export function questionnaireToObstetricReport(
   q: ObstetricQuestionnaireData,
-  gravida: number = 1,
-  para: number = 0
+  gravida: number | null = null,
+  para: number | null = null
 ): { pastHistory: PastObstetricHistory; familyHistory: FamilyPregnancyHistory; derivedRiskFlags: string[] } {
-  const isPrimi = q.previousDeliveryMode === "Primi" || (gravida <= 1 && para === 0);
-
   const deliveryModeMap: Record<string, "NVD" | "LSCS" | "Assisted (Forceps/Vacuum)" | "None (Primi)"> = {
     Primi: "None (Primi)",
     NVD: "NVD",
@@ -122,8 +120,8 @@ export function questionnaireToObstetricReport(
   const hasPPH = prior.includes("pph");
   const hasPreterm = prior.includes("preterm");
 
-  const miscarriages = q.pastPregnancyLoss === "1" ? 1 : q.pastPregnancyLoss === "2+" ? 2 : 0;
-  const stillbirths = q.pastPregnancyLoss === "stillbirth" ? 1 : 0;
+  const miscarriages = q.pastPregnancyLoss === "1" ? 1 : q.pastPregnancyLoss === "2+" ? "2+" as const : q.pastPregnancyLoss === "0" ? 0 : null;
+  const stillbirths = q.pastPregnancyLoss === "stillbirth" ? 1 : q.pastPregnancyLoss === "0" ? 0 : null;
 
   const derivedRiskFlags: string[] = [];
   if (q.previousDeliveryMode === "LSCS") derivedRiskFlags.push("Previous LSCS (Scar Monitoring)");
@@ -131,8 +129,8 @@ export function questionnaireToObstetricReport(
   if (hasGDM) derivedRiskFlags.push("Prior Gestational Diabetes (GDM)");
   if (hasPPH) derivedRiskFlags.push("Prior Postpartum Hemorrhage (PPH Alert)");
   if (hasPreterm) derivedRiskFlags.push("Prior Preterm Delivery");
-  if (miscarriages >= 2) derivedRiskFlags.push("Bad Obstetric History (Recurrent Pregnancy Loss)");
-  if (stillbirths > 0) derivedRiskFlags.push("Prior Intrauterine Fetal Demise (IUFD / Stillbirth)");
+  if (miscarriages === "2+") derivedRiskFlags.push("Bad Obstetric History (Recurrent Pregnancy Loss)");
+  if (stillbirths === 1) derivedRiskFlags.push("Prior Intrauterine Fetal Demise (IUFD / Stillbirth)");
   if (q.pastBirthWeight === "low") derivedRiskFlags.push("History of Low Birth Weight / FGR");
   if (q.interpregnancyInterval === "<18m" && q.previousDeliveryMode === "LSCS") {
     derivedRiskFlags.push("Short Interpregnancy Interval (<18m) post-LSCS");
@@ -141,15 +139,13 @@ export function questionnaireToObstetricReport(
   if (chronic.includes("thyroid")) derivedRiskFlags.push("Maternal Thyroid Disorder");
   if (chronic.includes("cardiac")) derivedRiskFlags.push("Heart Disease in Pregnancy (High Risk)");
   if (q.previousCaesareans === "2+") derivedRiskFlags.push("Two or more previous caesareans");
-  if (q.multiplePregnancy && q.multiplePregnancy !== "single") derivedRiskFlags.push("Multiple pregnancy (this pregnancy)");
+  if (q.multiplePregnancy === "twins" || q.multiplePregnancy === "triplets+") derivedRiskFlags.push("Multiple pregnancy (this pregnancy)");
   const positives = (
     [["HIV", q.hivStatus], ["Syphilis", q.syphilisStatus], ["Hepatitis B", q.hepBStatus]] as const
   ).filter(([, status]) => status === "positive").map(([name]) => name);
   if (positives.length) derivedRiskFlags.push(`Screening positive: ${positives.join(", ")}`);
 
-  let pastNotes = isPrimi
-    ? "Primigravida. No past obstetric interventions or surgical scars on the uterus."
-    : `Multigravida (G${gravida}P${para}). Previous delivery: ${q.previousDeliveryMode}.`;
+  let pastNotes = `G${gravida ?? "Not recorded"} P${para ?? "Not recorded"}. Previous delivery: ${deliveryModeMap[q.previousDeliveryMode] ?? "Not recorded"}.`;
 
   if (prior.length > 0 && !prior.includes("none")) {
     pastNotes += ` Prior complications noted: ${prior.join(", ").toUpperCase()}.`;
@@ -157,8 +153,8 @@ export function questionnaireToObstetricReport(
   const intake = [
     q.heightCm ? `Height ${q.heightCm} cm` : "",
     q.bookingWeightKg ? `booking weight ${q.bookingWeightKg} kg` : "",
-    q.previousCaesareans && q.previousCaesareans !== "0" ? `previous caesareans: ${q.previousCaesareans}` : "",
-    q.multiplePregnancy && q.multiplePregnancy !== "single" ? `this pregnancy: ${q.multiplePregnancy}` : "",
+    (q.previousCaesareans === "1" || q.previousCaesareans === "2+") ? `previous caesareans: ${q.previousCaesareans}` : "",
+    (q.multiplePregnancy === "twins" || q.multiplePregnancy === "triplets+") ? `this pregnancy: ${q.multiplePregnancy}` : "",
     positives.length ? `positive: ${positives.join(", ")}` : "",
   ].filter(Boolean);
   if (intake.length) pastNotes += ` Intake: ${intake.join("; ")}.`;
@@ -167,27 +163,28 @@ export function questionnaireToObstetricReport(
   }
 
   const pastHistory: PastObstetricHistory = {
-    previousDeliveryMode: deliveryModeMap[q.previousDeliveryMode] || "None (Primi)",
-    pastPreEclampsia: hasPreeclampsia,
-    pastGDM: hasGDM,
-    pastPPH: hasPPH,
+    previousDeliveryMode: deliveryModeMap[q.previousDeliveryMode] ?? null,
+    pastPreEclampsia: hasPreeclampsia ? true : prior.includes("none") ? false : null,
+    pastGDM: hasGDM ? true : prior.includes("none") ? false : null,
+    pastPPH: hasPPH ? true : prior.includes("none") ? false : null,
     pastMiscarriages: miscarriages,
     pastStillbirths: stillbirths,
-    pastLowBirthWeight: q.pastBirthWeight === "low",
-    interPregnancyMonths: q.interpregnancyInterval === "<18m" ? 12 : q.interpregnancyInterval === "18m-5y" ? 36 : q.interpregnancyInterval === ">5y" ? 60 : null,
+    pastLowBirthWeight: q.pastBirthWeight === "low" ? true : ["normal", "high"].includes(q.pastBirthWeight) ? false : null,
+    interPregnancyMonths: null,
+    interPregnancyInterval: q.interpregnancyInterval === "unknown" ? null : q.interpregnancyInterval,
     notes: pastNotes,
   };
 
   const familyHistory: FamilyPregnancyHistory = {
-    familyPreEclampsia: family.includes("preeclampsia"),
-    familyDiabetes: family.includes("diabetes"),
-    familyTwins: family.includes("twins"),
-    familyGeneticAnomalies: family.includes("genetic"),
-    familyHypertension: family.includes("hypertension") || family.includes("preeclampsia"),
+    familyPreEclampsia: family.includes("preeclampsia") ? true : family.includes("none") ? false : null,
+    familyDiabetes: family.includes("diabetes") ? true : family.includes("none") ? false : null,
+    familyTwins: family.includes("twins") ? true : family.includes("none") ? false : null,
+    familyGeneticAnomalies: family.includes("genetic") ? true : null,
+    familyHypertension: family.includes("hypertension") ? true : null,
     notes:
-      family.length === 0 || family.includes("none")
-        ? "No reported first-degree family history of severe preeclampsia, eclampsia, early onset diabetes, or recurrent pregnancy loss."
-        : `Reported familial risk factors: ${family.map((c) => c.toUpperCase()).join(", ")}. Closer surveillance advised.`,
+      family.length === 0 ? "Not recorded" : family.includes("none")
+        ? "No family complications reported in questionnaire."
+        : `Reported familial factors: ${family.map((c) => c.toUpperCase()).join(", ")}.`,
   };
 
   return { pastHistory, familyHistory, derivedRiskFlags };

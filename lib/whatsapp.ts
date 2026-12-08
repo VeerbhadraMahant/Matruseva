@@ -20,6 +20,15 @@ export function whatsAppLink(phone: string, message: string): string | null {
   return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
 }
 
+/** Gate all outgoing patient links behind an explicit release configuration. */
+export function isPatientSharingEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_ENABLE_PATIENT_SHARING === "1";
+}
+
+export function patientWhatsAppLink(phone: string, message: string): string | null {
+  return isPatientSharingEnabled() ? whatsAppLink(phone, message) : null;
+}
+
 export type ReminderReason = "overdue" | "due_soon" | "at_risk" | "lost";
 export type SupportedLanguage = "en" | "hi" | "mr";
 

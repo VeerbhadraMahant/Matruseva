@@ -12,6 +12,7 @@ import {
   type CheckResult,
 } from "@/app/(app)/patients/[id]/consult/actions";
 import type { ConsultSummary } from "@/lib/consultation";
+import type { SttLang } from "@/lib/localSpeech";
 
 type Done = Extract<CheckResult, { state: "done" }>;
 type Phase =
@@ -45,7 +46,7 @@ interface Session {
 
 // Each part is uploaded as its own request; Vercel caps request bodies at 4.5 MB.
 const PART_BYTES = 3_000_000;
-const MAX_PARTS = 20; // Sarvam: files per job. Must equal MAX_PARTS in lib/consultation.ts.
+const MAX_PARTS = 20; // Local recorder: files per job. Must equal MAX_PARTS in lib/consultation.ts.
 const MIME_TYPES = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"];
 const POLL_MS = 4000;
 const POLL_LIMIT = 150; // ~10 minutes
@@ -79,7 +80,7 @@ async function uploadPart(token: string, part: Part): Promise<void> {
         return;
       }
       part.error = body?.error;
-      if (res.status < 500 && !res.ok) break; // retrying won't fix a rejected part
+      if ((res.status < 500 && res.status !== 429) || res.status === 504) break;
     } catch {
       part.error = "Network error while uploading. Check the connection.";
     }
@@ -89,6 +90,7 @@ async function uploadPart(token: string, part: Part): Promise<void> {
 export function ConsultationRecorder({ patientId }: { patientId: string }) {
   const t = useT();
   const [consent, setConsent] = useState(false);
+  const [language, setLanguage] = useState<SttLang | "auto">("auto");
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [notice, setNotice] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
@@ -174,7 +176,7 @@ export function ConsultationRecorder({ patientId }: { patientId: string }) {
   }
 
   async function start() {
-    if (starting.current) return;
+    if (starting.current || !consent) return;
     starting.current = true;
     try {
       await begin();
@@ -201,7 +203,7 @@ export function ConsultationRecorder({ patientId }: { patientId: string }) {
 
     let res: Awaited<ReturnType<typeof startConsultation>>;
     try {
-      res = await startConsultation(patientId);
+      res = await startConsultation(patientId, consent, language === "auto" ? undefined : language);
     } catch {
       res = { error: t("consult.genericError") };
     }
@@ -262,7 +264,7 @@ export function ConsultationRecorder({ patientId }: { patientId: string }) {
     }
     let fin: { error: string | null };
     try {
-      fin = await finishConsultation(s.token);
+      fin = await finishConsultation(s.token, s.list.length);
     } catch {
       fin = { error: t("consult.genericError") };
     }
@@ -371,7 +373,7 @@ export function ConsultationRecorder({ patientId }: { patientId: string }) {
               {segments.map((seg, i) => (
                 <li key={i} className="text-[14px] leading-relaxed">
                   <span className="num mr-2 text-[12px] font-semibold text-[var(--color-primary)]">
-                    {speakerLabel(seg.speaker)} · {clock(seg.start)}
+                    {seg.speaker.startsWith("Part ") ? `${seg.speaker} · time not recorded` : `${speakerLabel(seg.speaker)} · ${clock(seg.start)}`}
                   </span>
                   <span>{seg.text}</span>
                 </li>
@@ -406,6 +408,15 @@ export function ConsultationRecorder({ patientId }: { patientId: string }) {
 
         {(phase.kind === "idle" || phase.kind === "error") && (
           <>
+            <label className="flex flex-wrap items-center gap-2 text-[14px]">
+              <span>{t("consult.recordingLanguage")}</span>
+              <select className="min-h-11 rounded-lg border px-3" value={language} onChange={(event) => setLanguage(event.target.value as typeof language)}>
+                <option value="auto">{t("consult.autoLanguage")}</option>
+                <option value="en-IN">English</option>
+                <option value="hi-IN">हिन्दी</option>
+                <option value="mr-IN">मराठी</option>
+              </select>
+            </label>
             <label className="flex min-h-11 cursor-pointer items-start gap-3 text-[14px]">
               <input type="checkbox" className="mt-1 h-4 w-4 accent-[var(--color-primary)]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
               <span>{t("consult.consent")}</span>

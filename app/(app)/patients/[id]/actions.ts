@@ -2,7 +2,7 @@
 
 import { randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/types";
@@ -18,14 +18,8 @@ import { parseQuestionnaireForm } from "@/lib/obstetricQuestionnaire";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/messages";
 import { createListenToken, ListenLinkConfigError } from "@/lib/listenLink";
+import { isPatientSharingEnabled } from "@/lib/whatsapp";
 import { COUNSELING_LANGUAGES, type CounselingLanguage } from "@/lib/voiceCounselor";
-import {
-  generateSchedule,
-  diffRegeneratedSchedule,
-  type ScheduleTemplateItem,
-  type ExistingCareEvent,
-  type CareEventKind,
-} from "@/lib/schedule";
 
 export interface ActionResult {
   error: string | null;
@@ -56,7 +50,7 @@ export async function setCareEventCompletion(
   const cookieStore = await cookies();
   if (isDemoActive(cookieStore)) {
     const detail = getDemoPatientDetail(patientId);
-    const event = detail.patient.id === patientId && detail.careEvents.find((item) => item.id === careEventId);
+    const event = detail?.careEvents.find((item) => item.id === careEventId);
     if (!event || (undo ? event.completed_at !== completedAt : event.status !== "due" && event.status !== "overdue")) {
       return { error: t("patientDetail.error.markDoneFailed") };
     }
@@ -263,7 +257,7 @@ export async function closePregnancy(
   if (isDemo) {
     const demoRes = closeDemoPregnancy(
       patientId,
-      { ...data, newborns: babies, gestationalAgeWeeks: gaAt(getDemoPatientDetail(patientId).patient.lmp) },
+      { ...data, newborns: babies, gestationalAgeWeeks: gaAt(getDemoPatientDetail(patientId)?.patient.lmp) },
       me.fullName,
     );
     if (demoRes.error) return demoRes;
@@ -337,15 +331,20 @@ export async function closePregnancy(
   return { error: null };
 }
 
+const optionalPregnancyCount = z.preprocess(
+  (value) => typeof value === "string" && !value.trim() ? null : value,
+  z.coerce.number().int().nonnegative().max(20).nullable().optional(),
+);
+
 const updatePatientSchema = z.object({
-  name: z.string().min(2),
+  name: z.string().trim().min(2),
   clinicPatientNo: z.string().trim().max(40).optional().or(z.literal("")),
   phone: z.string().optional().or(z.literal("")),
   altPhone: z.string().optional().or(z.literal("")),
   age: z.coerce.number().int().positive().max(70).optional().or(z.literal("")),
   address: z.string().optional().or(z.literal("")),
-  gravida: z.coerce.number().int().nonnegative().max(20).optional().or(z.literal("")),
-  para: z.coerce.number().int().nonnegative().max(20).optional().or(z.literal("")),
+  gravida: optionalPregnancyCount,
+  para: optionalPregnancyCount,
   bloodGroup: z.string().optional().or(z.literal("")),
   rhNegative: z
     .string()
@@ -371,6 +370,7 @@ export async function updatePatient(
     };
   }
   const input = parsed.data;
+  if (input.lmp > toISODate(todayInClinicTimezone())) return { error: t("patients.error.lmpFuture") };
   // Only present when the modal's questionnaire section was opened; absent leaves the stored one untouched.
   const questionnaire = parseQuestionnaireForm(raw);
   if (questionnaire && !questionnaire.success) return { error: t("patientDetail.error.invalidInput") };
@@ -407,8 +407,9 @@ export async function updatePatient(
   // Fetch current patient record to check if LMP or Rh changed
   const { data: currentPatient, error: fetchErr } = await supabase
     .from("patients")
-    .select("status, pregnancy_status, lmp, rh_negative")
+    .select("updated_at, lmp")
     .eq("id", patientId)
+    .eq("clinic_id", me.clinicId)
     .single();
 
   if (fetchErr || !currentPatient) {
@@ -423,116 +424,30 @@ export async function updatePatient(
     finalEdd = toISODate(eddFromLmp(lmpDate));
   }
 
-  const pregnancyOpen =
-    currentPatient.status !== "delivered" && currentPatient.status !== "closed" &&
-    currentPatient.pregnancy_status !== "delivered" && currentPatient.pregnancy_status !== "closed";
-
-  const lmpChanged = input.lmp !== currentPatient.lmp;
-  const rhChanged = input.rhNegative !== !!currentPatient.rh_negative;
   // An old LMP is only a problem when it is being set, not when a closed mother's other fields are edited.
-  if (lmpChanged && lmpTooOld(input.lmp)) return { error: t("patients.new.lmpTooOld") };
+  if (input.lmp !== currentPatient.lmp && lmpTooOld(input.lmp)) return { error: t("patients.new.lmpTooOld") };
 
-  // Only rebuild the schedule when LMP or Rh changed; otherwise a phone edit would skip overdue visits.
-  let toUpdateDates: { template_item_id: string; due_from: string; due_to: string; skipped_reason: string | null }[] = [];
-  let toSkip: string[] = [];
-  let toInsert: Json[] = [];
-
-  if (pregnancyOpen && (lmpChanged || rhChanged)) {
-    const { data: template } = await supabase
-      .from("schedule_templates")
-      .select("id")
-      .eq("clinic_id", me.clinicId)
-      .eq("is_default", true)
-      .maybeSingle();
-
-    if (template) {
-      const { data: items } = await supabase
-        .from("schedule_template_items")
-        .select("id, code, name, kind, window_start_week, window_end_week, condition, is_critical")
-        .eq("template_id", template.id);
-
-      if (items && items.length > 0) {
-        const scheduleItems: ScheduleTemplateItem[] = items.map((i) => ({
-          id: i.id,
-          code: i.code,
-          name: i.name,
-          kind: i.kind as CareEventKind,
-          windowStartWeek: i.window_start_week,
-          windowEndWeek: i.window_end_week,
-          condition: i.condition,
-          isCritical: i.is_critical,
-        }));
-
-        const [y, m, d] = input.lmp.split("-").map(Number);
-        const regenerated = generateSchedule(
-          new Date(y, m - 1, d),
-          scheduleItems,
-          { rhNegative: input.rhNegative },
-          todayInClinicTimezone()
-        );
-
-        const { data: existingCareEvents } = await supabase
-          .from("care_events")
-          .select("id, template_item_id, completed_at, skipped_reason")
-          .eq("patient_id", patientId);
-
-        const existingForDiff: ExistingCareEvent[] = (existingCareEvents ?? [])
-          .filter((ce) => ce.template_item_id)
-          .map((ce) => ({
-            templateItemId: ce.template_item_id!,
-            completedAt: ce.completed_at ? new Date(ce.completed_at) : null,
-            // System-set skips can be reactivated by a later correction; only staff skips stick.
-            manuallySkipped:
-              ce.skipped_reason !== null &&
-              ce.skipped_reason !== "late_booking" &&
-              ce.skipped_reason !== "no_longer_applicable",
-          }));
-
-        const diff = diffRegeneratedSchedule(regenerated, existingForDiff);
-        toUpdateDates = diff.toUpdateDates.map((u) => ({
-          template_item_id: u.templateItemId,
-          due_from: toISODate(u.dueFrom),
-          due_to: toISODate(u.dueTo),
-          skipped_reason: u.skippedReason,
-        }));
-        // Items the corrected schedule no longer includes (e.g. Rh- -> Rh+ drops anti_d)
-        toSkip = diff.toSkip;
-        // Newly applicable items (e.g. anti_d if changed to Rh-)
-        toInsert = diff.toInsert.map((e) => ({
-          clinic_id: me.clinicId,
-          template_item_id: e.templateItemId,
-          name: e.name,
-          kind: e.kind,
-          due_from: toISODate(e.dueFrom),
-          due_to: toISODate(e.dueTo),
-          skipped_reason: e.skippedReason,
-        }));
-      }
-    }
-  }
-
-  // Patient row and schedule changes commit together or not at all.
-  const { error: updateErr } = await supabase.rpc("update_patient_with_schedule", {
+  // Dating changes and care-event regeneration are a single database transaction.
+  // The optimistic version prevents a stale patient edit replacing a concurrent correction.
+  const { error: updateErr } = await supabase.rpc("update_patient_and_schedule", {
     p_patient_id: patientId,
-    p_patient: {
+    p_expected_updated_at: currentPatient.updated_at,
+    p_changes: {
       name: input.name,
       clinic_patient_no: input.clinicPatientNo || null,
       phone: input.phone || null,
       alt_phone: input.altPhone || null,
       age: input.age === "" || input.age === undefined ? null : input.age,
       address: input.address || null,
-      gravida: input.gravida === "" || input.gravida === undefined ? null : input.gravida,
-      para: input.para === "" || input.para === undefined ? null : input.para,
+      gravida: input.gravida ?? null,
+      para: input.para ?? null,
       blood_group: input.bloodGroup || null,
       rh_negative: input.rhNegative,
       lmp: input.lmp,
       edd: finalEdd,
       edd_source: input.eddSource,
       ...(questionnaire && { obstetric_questionnaire: questionnaire.data as unknown as Json }),
-    },
-    p_date_updates: toUpdateDates,
-    p_skip: toSkip,
-    p_inserts: toInsert,
+    } as unknown as Json,
   });
   if (updateErr) {
     return { error: updateErr.code === "23505" ? t("patients.error.duplicateCardNo") : updateErr.message };
@@ -554,6 +469,7 @@ export interface ListenLinkResult {
  */
 export async function createListenLink(patientId: string, lang: CounselingLanguage): Promise<ListenLinkResult> {
   const { t } = await getT();
+  if (!isPatientSharingEnabled()) return { url: null, error: t("patientDetail.listen.notConfigured") };
   if (!COUNSELING_LANGUAGES.some((l) => l.code === lang)) return { url: null, error: t("patientDetail.listen.unsupportedLanguage") };
   const me = await getCurrentUser(); // redirects to /login when signed out
 
@@ -574,13 +490,14 @@ export async function createListenLink(patientId: string, lang: CounselingLangua
 
   try {
     const token = createListenToken(patientId, lang);
-    let base = process.env.NEXT_PUBLIC_SITE_URL;
-    if (!base) {
-      const h = await headers();
-      const host = h.get("x-forwarded-host") ?? h.get("host");
-      base = host ? `${h.get("x-forwarded-proto") ?? "https"}://${host}` : "http://localhost:3000";
+    const configuredSite = process.env.NEXT_PUBLIC_SITE_URL;
+    if (!configuredSite) return { url: null, error: t("patientDetail.listen.notConfigured") };
+    const site = new URL(configuredSite);
+    const local = ["localhost", "127.0.0.1", "[::1]"].includes(site.hostname);
+    if ((site.protocol !== "https:" && !(local && site.protocol === "http:")) || site.username || site.password) {
+      return { url: null, error: t("patientDetail.listen.notConfigured") };
     }
-    return { url: `${base.replace(/\/+$/, "")}/listen/${token}`, error: null };
+    return { url: new URL("/listen/" + token, site.origin).toString(), error: null };
   } catch (err) {
     if (err instanceof ListenLinkConfigError) return { url: null, error: t("patientDetail.listen.notConfigured") };
     return { url: null, error: t("patientDetail.listen.createFailed") };

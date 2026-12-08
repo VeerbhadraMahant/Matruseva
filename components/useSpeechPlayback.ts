@@ -10,19 +10,18 @@ const VOICE_TAGS: Record<CounselingLanguage, string[]> = {
   en: ["en-IN", "en_IN", "en-GB", "en-US", "en"],
 };
 
-const DEFAULT_LANG: Record<CounselingLanguage, string> = { hi: "hi-IN", mr: "mr-IN", gu: "gu-IN", en: "en-IN" };
-
 const hasTts = () => typeof window !== "undefined" && "speechSynthesis" in window;
 
 function findVoice(code: CounselingLanguage): SpeechSynthesisVoice | null {
   if (!hasTts()) return null;
-  const voices = window.speechSynthesis.getVoices();
+  // Installed (local) voices only: network voices would send the counselling text to a remote service.
+  const voices = window.speechSynthesis.getVoices().filter((v) => v.localService);
   if (!voices || voices.length === 0) return null;
   for (const tag of VOICE_TAGS[code]) {
     const match = voices.find((v) => v.lang.toLowerCase().replace(/_/g, "-").startsWith(tag.toLowerCase()));
     if (match) return match;
   }
-  return voices.find((v) => v.lang.startsWith("en")) || voices[0] || null;
+  return null;
 }
 
 // Browser text-to-speech with play/pause/stop and an elapsed-seconds timer.
@@ -98,12 +97,12 @@ export function useSpeechPlayback({
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     const voice = findVoice(lang);
-    if (voice) {
-      utterance.voice = voice;
-      utterance.lang = voice.lang;
-    } else {
-      utterance.lang = DEFAULT_LANG[lang];
+    if (!voice) {
+      alert("No installed local voice for this language. Read the text instead.");
+      return;
     }
+    utterance.voice = voice;
+    utterance.lang = voice.lang;
     utterance.rate = rate;
     utterance.pitch = 1.0;
     utterance.onstart = () => {

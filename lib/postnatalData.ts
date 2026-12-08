@@ -12,6 +12,7 @@ import {
 import { todayInClinicTimezone, toISODate } from "@/lib/today";
 import { addDays } from "@/lib/pregnancy";
 import { parseLocalDate } from "@/lib/format";
+import { readAllPages } from "@/lib/paging";
 import {
   POSTNATAL_VISITS,
   URGENT_FLAGS,
@@ -103,31 +104,47 @@ type Scope = { patientId: string } | { since: string };
 
 async function loadRaw(scope: Scope): Promise<Raw> {
   const supabase = await createClient();
-  const patients = supabase.from("patients").select("id, name, clinic_patient_no, delivery_date, delivery_mode");
-  const newborns = supabase.from("newborns").select("*, newborn_vaccinations(*)");
-  const visits = supabase.from("postnatal_visits").select("*");
   // RLS scopes every query to the caller's clinic. Visits are matched by due_to: a mother delivered
   // since `since` always has a window closing after it.
-  const one = "patientId" in scope;
-  const [p, n, v] = await Promise.all([
-    one ? patients.eq("id", scope.patientId) : patients.eq("status", "delivered").gte("delivery_date", scope.since),
-    one ? newborns.eq("patient_id", scope.patientId) : newborns.gte("birth_date", scope.since),
-    one ? visits.eq("patient_id", scope.patientId) : visits.gte("due_to", scope.since),
+  const forPatient = "patientId" in scope;
+  const patients = () => {
+    const query = supabase.from("patients").select("id, name, clinic_patient_no, delivery_date, delivery_mode");
+    return forPatient ? query.eq("id", scope.patientId) : query.eq("status", "delivered").gte("delivery_date", scope.since);
+  };
+  const newborns = () => {
+    const query = supabase.from("newborns").select("*, newborn_vaccinations(*)");
+    return forPatient ? query.eq("patient_id", scope.patientId) : query.gte("birth_date", scope.since);
+  };
+  const visits = () => {
+    const query = supabase.from("postnatal_visits").select("*");
+    return forPatient ? query.eq("patient_id", scope.patientId) : query.gte("due_to", scope.since);
+  };
+  const [patientRows, newbornRows, visitRows] = await Promise.all([
+    readAllPages((after, size) => {
+      const query = patients().order("id").limit(size);
+      return after === null ? query : query.gt("id", after);
+    }, (row) => row.id),
+    readAllPages((after, size) => {
+      const query = newborns().order("id").limit(size);
+      return after === null ? query : query.gt("id", after);
+    }, (row) => row.id),
+    readAllPages((after, size) => {
+      const query = visits().order("id").limit(size);
+      return after === null ? query : query.gt("id", after);
+    }, (row) => row.id),
   ]);
-  const error = p.error ?? n.error ?? v.error;
-  if (error) throw error;
 
   type VaccineRow = Omit<DemoNewbornVaccine, "vaccine"> & { vaccine: string };
-  const nbRows = (n.data ?? []) as unknown as (DemoNewborn & { newborn_vaccinations: VaccineRow[] })[];
+  const nbRows = newbornRows as unknown as (DemoNewborn & { newborn_vaccinations: VaccineRow[] })[];
   return {
-    patients: (p.data ?? []).flatMap((r) =>
+    patients: patientRows.flatMap((r) =>
       r.delivery_date ? [{ ...r, delivery_date: r.delivery_date, delivery_mode: r.delivery_mode as "NVD" | "LSCS" | null }] : []),
     newborns: nbRows.map((r) => {
       const row: Partial<typeof r> = { ...r };
       delete row.newborn_vaccinations;
       return row as DemoNewborn;
     }),
-    visits: (v.data ?? []) as unknown as DemoPostnatalVisit[],
+    visits: visitRows as unknown as DemoPostnatalVisit[],
     vaccines: nbRows.flatMap((r) => r.newborn_vaccinations) as DemoNewbornVaccine[],
   };
 }
@@ -142,7 +159,8 @@ export const getPatientPostnatal = cache(async (patientId: string): Promise<Pati
 
 /**
  * Mothers delivered in the last 49 days who need attention: a visit due or overdue (or due within
- * 7 days), a birth vaccine still to give, or an urgent flag. Three queries, no per-patient fetches.
+ * 7 days), a birth vaccine still to give, or an urgent flag. The datasets are
+ * paged in parallel without per-patient fetches.
  */
 export const getClinicPostnatalDue = cache(async (): Promise<PostnatalDueRow[]> => {
   const todayIso = toISODate(todayInClinicTimezone());

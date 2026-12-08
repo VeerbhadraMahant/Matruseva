@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { unstable_rethrow } from "next/navigation";
 import { getT } from "@/lib/i18n/server";
 import { intlLocale } from "@/lib/i18n/intl";
 import { getCurrentUser, isDemoActive } from "@/lib/auth";
@@ -18,14 +19,14 @@ import { getDemoContactStats, getDemoDeliveriesThisMonthCount } from "@/lib/demo
 import { buildWorklist, upcomingDeliveries } from "./view-model";
 
 export default async function TodayPage() {
-  // The postnatal card is secondary: a failed load (e.g. migration not yet applied) must not break Today.
   const [me, { rows, today }, { t, locale }, postnatalDue] = await Promise.all([
     getCurrentUser(),
     getClinicSnapshot(),
     getT(),
     getClinicPostnatalDue().catch((err) => {
+      unstable_rethrow(err);
       console.error("today: postnatal due card failed to load", err);
-      return [];
+      return null;
     }),
   ]);
 
@@ -41,6 +42,7 @@ export default async function TodayPage() {
   let contactsAttempted = 0;
   let contactsReached = 0;
   let contactSuccessRate = 0;
+  let activityAvailable = true;
 
   if (isDemo) {
     const cStats = getDemoContactStats();
@@ -51,8 +53,8 @@ export default async function TodayPage() {
   } else {
     const supabase = await createClient();
     const since = `${toISODate(addDays(today, -30))}T00:00:00+05:30`;
-    const startOfMonth =`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-01`;
-    const [{ count: delivCount }, { count: attemptedCount }, { count: reachedCount }] = await Promise.all([
+    const startOfMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-01`;
+    const [deliveriesResult, attemptedResult, reachedResult] = await Promise.all([
       supabase
         .from("patients")
         .select("*", { count: "exact", head: true })
@@ -66,10 +68,16 @@ export default async function TodayPage() {
         .gte("created_at", since)
         .in("outcome", ["reached", "will_visit"]),
     ]);
-    deliveriesThisMonth = delivCount ?? 0;
-    contactsAttempted = attemptedCount ?? 0;
-    contactsReached = reachedCount ?? 0;
-    contactSuccessRate = contactsAttempted > 0 ? Math.round((contactsReached / contactsAttempted) * 100) : 0;
+    const activityError = deliveriesResult.error ?? attemptedResult.error ?? reachedResult.error;
+    if (activityError) {
+      console.error("today: clinic activity unavailable", activityError);
+      activityAvailable = false;
+    } else {
+      deliveriesThisMonth = deliveriesResult.count ?? 0;
+      contactsAttempted = attemptedResult.count ?? 0;
+      contactsReached = reachedResult.count ?? 0;
+      contactSuccessRate = contactsAttempted > 0 ? Math.round((contactsReached / contactsAttempted) * 100) : 0;
+    }
   }
 
   const trimesterCounts = {
@@ -118,7 +126,7 @@ export default async function TodayPage() {
               <QuickActions />
             </div>
             <div className="order-4">
-              <ClinicAnalyticsSummary
+              {activityAvailable ? <ClinicAnalyticsSummary
                 totalActive={totalActive}
                 compliantCount={compliantCount}
                 complianceRate={complianceRate}
@@ -128,12 +136,14 @@ export default async function TodayPage() {
                 contactSuccessRate={contactSuccessRate}
                 overdueCount={overdueCount}
                 deliveriesThisMonth={deliveriesThisMonth}
-              />
+              /> : <p role="alert" className="pc-glass rounded-[22px] p-4">{t("today.activityUnavailable")}</p>}
             </div>
             <div className="order-5">
               <UpcomingDeliveries items={deliveries.slice(0, 5)} total={deliveries.length} />
             </div>
-            <PostnatalDueCard rows={postnatalDue} todayIso={toISODate(today)} />
+            {postnatalDue === null
+              ? <p role="alert" className="pc-glass order-6 rounded-[22px] p-4">{t("today.postnatalUnavailable")}</p>
+              : <PostnatalDueCard rows={postnatalDue} todayIso={toISODate(today)} />}
           </div>
         </div>
       </div>

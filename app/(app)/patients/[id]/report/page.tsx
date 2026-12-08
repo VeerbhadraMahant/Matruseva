@@ -1,3 +1,5 @@
+import { clinicalReadUnavailable } from "@/lib/clinicalRead";
+import { ClinicalUnavailable } from "@/components/ClinicalUnavailable";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -8,8 +10,9 @@ import { getT } from "@/lib/i18n/server";
 import { todayInClinicTimezone, toISODate } from "@/lib/today";
 import { parseLocalDate } from "@/lib/format";
 import { patientFlags, vitalsFlags, sortFlags, localizeFlags } from "@/lib/clinical";
-import { getPatientObstetricData, demoVisitsToRecords } from "@/lib/obstetricReportData";
+import { getPatientObstetricData } from "@/lib/obstetricReportData";
 import { OnePagePatientReport } from "@/components/OnePagePatientReport";
+import { readPatientHistory } from "@/lib/patientHistory";
 import type { Database } from "@/lib/supabase/types";
 import type { CareEventStatus, FollowUpRisk } from "@/lib/supabase/enums";
 
@@ -23,6 +26,7 @@ interface CareEventRecord {
   due_from: string;
   due_to: string;
   completed_at: string | null;
+  skipped_reason: string | null;
   status: CareEventStatus;
 }
 
@@ -31,44 +35,54 @@ export default async function PatientReportPage({ params }: { params: Promise<{ 
   const cookieStore = await cookies();
   const isDemo = isDemoActive(cookieStore);
   const { t } = await getT();
-  const [me, supabase] = await Promise.all([getCurrentUser(), createClient()]);
+  const [me, supabase] = await Promise.all([getCurrentUser(), isDemo ? null : createClient()]);
 
   let patient: PatientRecord | null = null;
   let careEvents: CareEventRecord[] = [];
   let visits: VisitRecord[] = [];
-  let riskValue: FollowUpRisk = "on_track";
+  let riskValue: FollowUpRisk | null = null;
 
   if (isDemo) {
     const demo = getDemoPatientDetail(id);
     if (!demo) notFound();
     patient = demo.patient as unknown as PatientRecord;
     careEvents = demo.careEvents as CareEventRecord[];
-    visits = demoVisitsToRecords(demo.visits);
-    riskValue = (demo.risk?.risk as FollowUpRisk) ?? "on_track";
-  } else {
-    const [pRes, ceRes, vRes, rRes] = await Promise.all([
+    visits = demo.visits.map((v) => ({
+      id: v.id,
+      patient_id: v.patient_id,
+      clinic_id: "00000000-0000-0000-0000-000000000002",
+      visit_date: v.visit_date,
+      bp_sys: v.bp_sys,
+      bp_dia: v.bp_dia,
+      hb: v.hb,
+      fhr: v.fhr,
+      weight: v.weight,
+      fundal_height: v.fundal_height,
+      ga_weeks: null,
+      notes: v.notes,
+      next_visit_date: v.next_visit_date,
+      created_at: v.created_at,
+      created_by: null,
+      client_request_id: null,
+    }));
+    riskValue = (demo.risk?.risk as FollowUpRisk) ?? null;
+  } else if (supabase) {
+    const [pRes, history, rRes] = await Promise.all([
       supabase.from("patients").select("*").eq("id", id).maybeSingle(),
-      supabase
-        .from("care_event_status")
-        .select("id, name, kind, due_from, due_to, completed_at, status")
-        .eq("patient_id", id)
-        .order("due_from"),
-      supabase
-        .from("visits")
-        .select("*")
-        .eq("patient_id", id)
-        .order("visit_date", { ascending: false })
-        .order("created_at", { ascending: false }),
+      readPatientHistory(supabase, id),
       supabase.from("patient_followup_risk").select("risk").eq("patient_id", id).maybeSingle(),
     ]);
 
+    if (!pRes.error && !pRes.data) notFound();
+    if (!history.data || clinicalReadUnavailable([pRes, rRes], rRes.data?.risk)) return <ClinicalUnavailable href={`/patients/${id}/report`} />;
     patient = pRes.data as PatientRecord | null;
-    careEvents = (ceRes.data ?? []) as CareEventRecord[];
-    visits = (vRes.data ?? []) as VisitRecord[];
-    riskValue = (rRes.data?.risk as FollowUpRisk) ?? "on_track";
+    careEvents = history.data.careEvents as CareEventRecord[];
+    visits = history.data.visits;
+    riskValue = (rRes.data?.risk as FollowUpRisk) ?? null;
   }
 
   if (!patient) notFound();
+  if (clinicalReadUnavailable([], riskValue) || !riskValue) return <ClinicalUnavailable href={`/patients/${id}/report`} />;
 
   const today = todayInClinicTimezone();
   const lmp = patient.lmp ? parseLocalDate(patient.lmp) : null;
@@ -102,15 +116,7 @@ export default async function PatientReportPage({ params }: { params: Promise<{ 
     }),
   ]);
 
-  const { pastHistory, familyHistory, scans } = getPatientObstetricData(
-    patient.id,
-    patient.name,
-    patient.gravida ?? 1,
-    patient.para ?? 0,
-    patient.rh_negative,
-    patientQuestionnaire,
-    isDemo
-  );
+  const { pastHistory, familyHistory, scans } = getPatientObstetricData(patient.id, isDemo);
 
   const formattedVisits = visits.map((v, idx) => {
     const prev = visits[idx + 1];
@@ -134,7 +140,8 @@ export default async function PatientReportPage({ params }: { params: Promise<{ 
   const formattedCareEvents = careEvents.map((ce) => ({
     name: ce.name,
     kind: ce.kind,
-    status: (ce.status as "done" | "due" | "overdue" | "upcoming") || "upcoming",
+    status: ce.status,
+    skippedReason: ce.skipped_reason,
     completedAt: ce.completed_at,
     dueTo: ce.due_to,
   }));
@@ -160,8 +167,12 @@ export default async function PatientReportPage({ params }: { params: Promise<{ 
         para: patient.para,
         risk: riskValue,
         clinicName: me.clinicName,
-        ...(isDemo ? { ashaName: "Rekha Patil", ashaPhone: "9820199999" } : {}),
+        ashaName: patient.asha_name ?? undefined,
+        ashaPhone: patient.asha_phone ?? undefined,
       }}
+      isDemo={isDemo}
+      canEditContact={me.role === "doctor" && !isDemo}
+      questionnaire={patientQuestionnaire}
       pastHistory={pastHistory}
       familyHistory={familyHistory}
       scans={scans}
