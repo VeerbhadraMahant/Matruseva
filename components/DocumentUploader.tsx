@@ -16,8 +16,7 @@ import { uploadDemoDocumentAction } from "@/app/(app)/documents/actions";
 
 interface UploadItem {
   fileName: string;
-  /** unread = stored fine, but no engine could read text (retry from the document card). */
-  status: "uploading" | "ocr" | "done" | "unread" | "failed";
+  status: "uploading" | "ocr" | "done" | "failed";
   engine?: OcrEngine;
   error?: string;
 }
@@ -247,7 +246,6 @@ export function DocumentUploader({
                 {it.status === "uploading" && t("documents.uploader.uploading")}
                 {it.status === "ocr" && t("documents.uploader.reading")}
                 {it.status === "done" && `Extracted — doctor review required${it.engine ? ` · ${it.engine}` : ""}`}
-                {it.status === "unread" && t("documents.uploader.unread")}
                 {it.status === "failed" && `${t("documents.uploader.failed")}${it.error ? `: ${it.error}` : ""}`}
               </span>
             </li>
