@@ -50,7 +50,7 @@ describe("demo postnatal data", () => {
     expect(data.visits).toHaveLength(4);
     expect(data.vaccines).toHaveLength(6);
     expect(data.vaccines.every((v) => !v.given_on && !v.given_elsewhere)).toBe(true);
-    expect(demo.getDemoPatientDetail("p3-kavita-patel").patient.birth_weight_kg).toBe(2.1);
+    expect(demo.getDemoPatientDetail("p3-kavita-patel")?.patient.birth_weight_kg).toBe(2.1);
   });
 
   it("builds one baby from birthWeightKg when no newborns are passed", () => {

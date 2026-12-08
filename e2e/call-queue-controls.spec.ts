@@ -52,7 +52,12 @@ for (const mobile of [false, true]) {
       for (const language of await languages.all()) {
         await language[activate]();
         await expect(language).toHaveAttribute("aria-pressed", "true");
-        await expect(rows.first().getByTitle(/Send WhatsApp reminder/)).toHaveAttribute("title", `Send WhatsApp reminder in ${await language.innerText()}`);
+        const reminder = rows.first().getByTitle(/Send WhatsApp reminder/);
+        if (process.env.NEXT_PUBLIC_ENABLE_PATIENT_SHARING === "1") {
+          await expect(reminder).toHaveAttribute("title", "Send WhatsApp reminder in " + await language.innerText());
+        } else {
+          await expect(reminder).toHaveCount(0);
+        }
       }
       const log = rows.first().getByRole("button", { name: "Log outcome" });
       await log[activate]();
@@ -75,18 +80,27 @@ for (const mobile of [false, true]) {
       await page.goto("/patients/new");
       const toggle = page.getByRole("button", { name: /Past Pregnancy History & Clinical Questionnaire/ });
       const option = page.getByRole("checkbox", { name: /Chronic Hypertension/ });
+      const none = page.getByRole("checkbox", { name: "None / Healthy" });
+      const answer = page.locator("[name=q_chronicConditions]");
       await option[activate]();
       await expect(option).toBeChecked();
-      await expect(page.locator("[name=q_chronicConditions]")).toHaveValue('["hypertension"]');
+      await expect(answer).toHaveValue('["hypertension"]');
       await page.getByText("Chronic Hypertension (Pre-pregnancy)", { exact: true })[activate]();
       await expect(option).not.toBeChecked();
-      await expect(page.locator("[name=q_chronicConditions]")).toHaveValue('["none"]');
+      await expect(none).not.toBeChecked();
+      await expect(answer).toHaveValue("[]");
+      await none[activate]();
+      await expect(none).toBeChecked();
+      await expect(answer).toHaveValue('["none"]');
       await toggle[activate]();
-      await expect(option).toHaveCount(0);
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(option).toBeHidden();
+      await expect(answer).toHaveValue('["none"]');
       await toggle.focus();
       await page.keyboard.press("Space");
       await expect(toggle).toHaveAttribute("aria-expanded", "true");
       await expect(option).toBeVisible();
+      await expect(none).toBeChecked();
     });
   });
 }

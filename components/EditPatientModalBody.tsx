@@ -11,6 +11,7 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { withSuccessToast } from "@/components/Toaster";
 import { PatientDetailDialog } from "@/components/PatientDetailDialog";
 import { ObstetricQuestionnaireFields } from "@/components/ObstetricQuestionnaireFields";
+import { todayInClinicTimezone } from "@/lib/today";
 
 
 const initialState: ActionResult = { error: null };
@@ -125,7 +126,7 @@ export function EditPatientModal({
           className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5 sm:px-6"
         >
           {state.error && (
-            <div className="flex items-start gap-2 rounded-lg bg-[var(--color-overdue-surface)] border border-[var(--color-overdue)] p-2.5 text-xs text-[var(--color-overdue)]">
+            <div role="alert" className="flex items-start gap-2 rounded-lg bg-[var(--color-overdue-surface)] border border-[var(--color-overdue)] p-2.5 text-xs text-[var(--color-overdue)]">
               <WarningCircle size={16} className="shrink-0 mt-0.5" />
               <span>{state.error}</span>
             </div>
@@ -170,6 +171,7 @@ export function EditPatientModal({
                 <input
                   id="lmp"
                   name="lmp"
+                  max={toISODate(todayInClinicTimezone())}
                   type="date"
                   required
                   value={lmp}

@@ -1,4 +1,5 @@
 import "server-only";
+import { CLINICAL_UNAVAILABLE, clinicalReadUnavailable } from "@/lib/clinicalRead";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
@@ -10,6 +11,7 @@ import { patientFlags, vitalsFlags, sortFlags, type ClinicalFlag } from "@/lib/c
 import type { CareEventStatus, FollowUpRisk } from "@/lib/supabase/enums";
 import { isDemoActive } from "@/lib/auth";
 import { getDemoSnapshot } from "@/lib/demo-data";
+import { readAllPages } from "@/lib/paging";
 
 export interface OpenEvent {
   id: string;
@@ -58,9 +60,8 @@ function eddIso(lmp: string): string {
 }
 
 /**
- * Everything the worklist screens need about active pregnancies, fetched in
- * one parallel batch (4 queries, no waterfall) and shared across the page
- * via cache(). RLS scopes every query to the caller's clinic.
+ * Fetch the worklist datasets in parallel and share them across the page.
+ * RLS scopes every page of each dataset to the caller's clinic.
  */
 export const getClinicSnapshot = cache(async () => {
   const cookieStore = await cookies();
@@ -73,25 +74,35 @@ export const getClinicSnapshot = cache(async () => {
   const today = todayInClinicTimezone();
   const weekEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate() + WORKLIST_DAYS - 1);
 
-  const [{ data: patients }, { data: events }, { data: risks }, { data: visits }] = await Promise.all([
-    supabase
-      .from("patients")
-      .select("id, name, phone, clinic_patient_no, age, gravida, para, rh_negative, blood_group, lmp, edd, created_at, obstetric_questionnaire")
-      .eq("status", "active")
-      .order("name"),
-    supabase
-      .from("care_event_status")
-      .select("id, patient_id, name, kind, due_from, due_to, status")
-      .or(`status.in.(due,overdue),and(status.eq.upcoming,due_to.lte.${toISODate(weekEnd)})`)
-      .order("due_to"),
-    supabase.from("patient_followup_risk").select("patient_id, risk, next_visit_date, no_answer_streak"),
-    // One row per patient (latest visit), resolved in the DB; RLS-scoped.
-    supabase.from("latest_visits").select("patient_id, visit_date, bp_sys, bp_dia, hb, fhr, next_visit_date"),
-  ]);
+  const [patients, events, risks, visits] = await Promise.all([
+    readAllPages((after, size) => {
+      const query = supabase.from("patients")
+        .select("id, name, phone, clinic_patient_no, age, gravida, para, rh_negative, blood_group, lmp, edd, created_at, obstetric_questionnaire")
+        .eq("status", "active").order("id").limit(size);
+      return after === null ? query : query.gt("id", after);
+    }, (row) => row.id),
+    readAllPages((after, size) => {
+      const query = supabase.from("care_event_status")
+        .select("id, patient_id, name, kind, due_from, due_to, status")
+        .or(`status.in.(due,overdue),and(status.eq.upcoming,due_to.lte.${toISODate(weekEnd)})`)
+        .order("id").limit(size);
+      return after === null ? query : query.gt("id", after);
+    }, (row) => row.id),
+    readAllPages((after, size) => {
+      const query = supabase.from("patient_followup_risk").select("patient_id, risk, next_visit_date, no_answer_streak")
+        .order("patient_id").limit(size);
+      return after === null ? query : query.gt("patient_id", after);
+    }, (row) => row.patient_id),
+    readAllPages((after, size) => {
+      const query = supabase.from("latest_visits").select("patient_id, visit_date, bp_sys, bp_dia, hb, fhr, next_visit_date")
+        .order("patient_id").limit(size);
+      return after === null ? query : query.gt("patient_id", after);
+    }, (row) => row.patient_id),
+  ]).catch(() => { throw new Error(CLINICAL_UNAVAILABLE); });
 
-  const riskBy = new Map((risks ?? []).map((r) => [r.patient_id, r]));
+  const riskBy = new Map(risks.map((r) => [r.patient_id, r]));
   const latestVisitBy = new Map<string, LatestVisit>();
-  for (const v of visits ?? []) {
+  for (const v of visits) {
     if (!v.patient_id || !v.visit_date) continue;
     latestVisitBy.set(v.patient_id, {
       visitDate: v.visit_date,
@@ -103,7 +114,8 @@ export const getClinicSnapshot = cache(async () => {
     });
   }
   const eventsBy = new Map<string, OpenEvent[]>();
-  for (const e of events ?? []) {
+  events.sort((a, b) => (a.due_to ?? "").localeCompare(b.due_to ?? ""));
+  for (const e of events) {
     if (!e.patient_id || !e.id) continue;
     const list = eventsBy.get(e.patient_id) ?? [];
     list.push({
@@ -117,9 +129,11 @@ export const getClinicSnapshot = cache(async () => {
     eventsBy.set(e.patient_id, list);
   }
 
-  const rows: PatientRow[] = (patients ?? []).map((p) => {
+  patients.sort((a, b) => a.name.localeCompare(b.name));
+  const rows: PatientRow[] = patients.map((p) => {
     const ga = p.lmp ? gestationalAge(parseLocalDate(p.lmp), today) : null;
     const risk = riskBy.get(p.id);
+    if (!risk || clinicalReadUnavailable([], risk.risk)) throw new Error(CLINICAL_UNAVAILABLE);
     const latestVisit = latestVisitBy.get(p.id) ?? null;
     const open = eventsBy.get(p.id) ?? [];
     return {
@@ -134,7 +148,7 @@ export const getClinicSnapshot = cache(async () => {
       lmp: p.lmp,
       edd: p.edd ?? (p.lmp ? eddIso(p.lmp) : null),
       ga,
-      risk: (risk?.risk as FollowUpRisk) ?? "on_track",
+      risk: risk.risk as FollowUpRisk,
       noAnswerStreak: risk?.no_answer_streak ?? 0,
       nextVisitDate: risk?.next_visit_date ?? null,
       latestVisit,

@@ -1,28 +1,28 @@
-import { questionnaireToObstetricReport } from "@/lib/obstetricQuestionnaire";
 /**
  * Obstetric Clinical History & Diagnostic Sonography Reports
  * Standardized for Indian Antenatal Care (PMSMA, FOGSI, WHO guidelines).
  */
 
 export interface PastObstetricHistory {
-  previousDeliveryMode: "NVD" | "LSCS" | "Assisted (Forceps/Vacuum)" | "None (Primi)";
-  pastPreEclampsia: boolean;
-  pastGDM: boolean;
-  pastPPH: boolean;
-  pastMiscarriages: number;
-  pastStillbirths: number;
-  pastLowBirthWeight: boolean; // Birth weight < 2.5 kg
+  previousDeliveryMode: "NVD" | "LSCS" | "Assisted (Forceps/Vacuum)" | "None (Primi)" | null;
+  pastPreEclampsia: boolean | null;
+  pastGDM: boolean | null;
+  pastPPH: boolean | null;
+  pastMiscarriages: number | "2+" | null;
+  pastStillbirths: number | null;
+  pastLowBirthWeight: boolean | null; // Birth weight < 2.5 kg
   lastChildBirthYear?: number | null;
   interPregnancyMonths?: number | null;
+  interPregnancyInterval?: "<18m" | "18m-5y" | ">5y" | "na" | null;
   notes: string;
 }
 
 export interface FamilyPregnancyHistory {
-  familyPreEclampsia: boolean; // Mother or sister
-  familyDiabetes: boolean;
-  familyTwins: boolean;
-  familyGeneticAnomalies: boolean;
-  familyHypertension: boolean;
+  familyPreEclampsia: boolean | null; // Mother or sister
+  familyDiabetes: boolean | null;
+  familyTwins: boolean | null;
+  familyGeneticAnomalies: boolean | null;
+  familyHypertension: boolean | null;
   notes: string;
 }
 
@@ -430,122 +430,16 @@ export const DEMO_OBSTETRIC_RECORDS: Record<
 };
 
 /**
- * Returns comprehensive obstetric history and diagnostic scan data for any patient.
- * Generates tailored clinical records for custom patients based on Gravida/Para.
+ * Clinical report data. Null history and empty scans mean no verified records.
  */
 export interface PatientObstetricDataResult {
-  pastHistory: PastObstetricHistory;
-  familyHistory: FamilyPregnancyHistory;
+  pastHistory: PastObstetricHistory | null;
+  familyHistory: FamilyPregnancyHistory | null;
   scans: DiagnosticScanReport[];
 }
 
-export function getPatientObstetricData(
-  patientId: string,
-  patientName: string,
-  gravida = 1,
-  para = 0,
-  rhNegative = false,
-  questionnaire?: import("@/lib/obstetricQuestionnaire").ObstetricQuestionnaireData | null
-): PatientObstetricDataResult {
-  const baseData = DEMO_OBSTETRIC_RECORDS[patientId] || generateDefaultObstetricData(patientId, patientName, gravida, para, rhNegative);
-
-  if (questionnaire) {
-    const { pastHistory, familyHistory } = questionnaireToObstetricReport(questionnaire, gravida, para);
-    return {
-      pastHistory,
-      familyHistory,
-      scans: baseData.scans,
-    };
-  }
-
-  return baseData;
-}
-
-function generateDefaultObstetricData(
-  patientId: string,
-  patientName: string,
-  gravida = 1,
-  para = 0,
-  rhNegative = false
-): PatientObstetricDataResult {
-
-  // Derive customized medical history for any dynamically registered patient
-  const isPrimi = gravida <= 1 && para === 0;
-  const prevDeliveryMode = isPrimi ? "None (Primi)" : para > 0 ? "NVD" : "None (Primi)";
-
-  const pastHistory: PastObstetricHistory = {
-    previousDeliveryMode: prevDeliveryMode,
-    pastPreEclampsia: false,
-    pastGDM: false,
-    pastPPH: false,
-    pastMiscarriages: Math.max(0, gravida - para - 1),
-    pastStillbirths: 0,
-    pastLowBirthWeight: false,
-    lastChildBirthYear: isPrimi ? null : 2023,
-    interPregnancyMonths: isPrimi ? null : 24,
-    notes: isPrimi
-      ? "Primigravida. No past obstetric complications or surgical interventions on the uterus."
-      : `Multigravida (G${gravida}P${para}). Previous pregnancy delivered full term. Uneventful postpartum course.`,
-  };
-
-  const familyHistory: FamilyPregnancyHistory = {
-    familyPreEclampsia: false,
-    familyDiabetes: false,
-    familyTwins: false,
-    familyGeneticAnomalies: false,
-    familyHypertension: false,
-    notes: "No reported first-degree family history of severe pre-eclampsia, eclampsia, early onset diabetes, or recurrent pregnancy loss.",
-  };
-
-  const scans: DiagnosticScanReport[] = [
-    {
-      id: `scan-${patientId}-1`,
-      title: "First Trimester Viability & Dating USG",
-      type: "sonography",
-      date: "2026-06-15",
-      gaWeeks: 8.5,
-      findings: "Single live intrauterine pregnancy. Regular cardiac pulsation. Gestational sac well implanted in fundus. Crown-Rump Length (CRL) 19.2 mm. Healthy decidual reaction.",
-      doctorOrLab: "MatruSetu District Sonography Centre",
-      isAbnormal: false,
-      keyMetrics: [
-        { label: "CRL", value: "19.2", unit: "mm" },
-        { label: "FHR", value: "156", unit: "bpm" },
-        { label: "Sac", value: "Intrauterine" },
-      ],
-      svgImage: generateSonogramSvg("Dating & Viability", "8w 4d", "18g", "CRL 19.2mm"),
-    },
-    {
-      id: `scan-${patientId}-2`,
-      title: "Targeted TIFFA Level-II Anomaly Scan",
-      type: "sonography",
-      date: "2026-08-20",
-      gaWeeks: 19.2,
-      findings: "Detailed structural survey shows normal intracranial ventricular anatomy and 4-chamber cardiac view. Both fetal kidneys visualized. Placenta is Posterior, Grade I maturity (no previa). AFI 14.2 cm. EFW 305g.",
-      doctorOrLab: "MatruSetu District Sonography Centre",
-      isAbnormal: false,
-      keyMetrics: [
-        { label: "Placenta", value: "Posterior (Normal)" },
-        { label: "AFI", value: "14.2", unit: "cm" },
-        { label: "EFW", value: "305", unit: "g" },
-      ],
-      svgImage: generateSonogramSvg("TIFFA Scan", "19w 2d", "305g", "AFI 14.2cm"),
-    },
-    {
-      id: `lab-${patientId}-3`,
-      title: "PMSMA Antenatal Diagnostic & Blood Panel",
-      type: "lab_report",
-      date: "2026-09-10",
-      findings: `Complete Blood Count (CBC): Hemoglobin 11.2 g/dL. Platelets 2.2 Lakhs. Blood Group confirmed ${rhNegative ? "Rh Negative" : "Rh Positive"}. Viral markers non-reactive. Urine: Albumin Nil, Sugar Nil.`,
-      doctorOrLab: "Government Community Health Centre Lab",
-      isAbnormal: rhNegative,
-      keyMetrics: [
-        { label: "Hemoglobin", value: "11.2", unit: "g/dL" },
-        { label: "Rh Factor", value: rhNegative ? "Negative (Monitor)" : "Positive", alert: rhNegative },
-        { label: "Urine Protein", value: "Nil" },
-      ],
-      svgImage: generateLabReportSvg("Antenatal Diagnostic & Blood Panel", "Hb: 11.2 g/dL · Platelets: 2.2L", `Blood Group: ${rhNegative ? "Rh Negative" : "Rh Positive"} · Urine: Nil`, "Routine Antenatal Lab Profile. Normal Range."),
-    },
-  ];
-
-  return { pastHistory, familyHistory, scans };
+/** Synthetic diagnostic fixtures must never enter live clinical reports. */
+export function getPatientObstetricData(patientId: string, isDemo = false): PatientObstetricDataResult {
+  const fixture = isDemo ? DEMO_OBSTETRIC_RECORDS[patientId] : undefined;
+  return fixture ?? { pastHistory: null, familyHistory: null, scans: [] };
 }

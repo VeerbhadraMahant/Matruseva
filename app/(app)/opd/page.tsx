@@ -5,6 +5,8 @@ import { formatDate } from "@/lib/format";
 import { DocumentPreview } from "@/components/DocumentPreview";
 import { documentTypeLabel } from "@/lib/clinicalLabels";
 import { DocumentUploader } from "@/components/DocumentUploader";
+import { OcrRetryButton } from "@/components/OcrRetryButton";
+import { OcrPageReview } from "@/components/OcrPageReview";
 import { DeleteDocumentButton } from "@/components/DeleteDocumentButton";
 import { PageHeader, Panel, Tag, type Tone, pageBody } from "@/components/ui";
 import { getT } from "@/lib/i18n/server";
@@ -24,14 +26,16 @@ export default async function OpdRegisterPage({ searchParams }: { searchParams: 
 
   let query = supabase
     ?.from("documents")
-    .select("id, doc_type, doc_date, storage_path, ocr_status, ocr_text, created_at")
+    .select("id, doc_type, doc_date, storage_path, ocr_status, ocr_text, ocr_pages, ocr_reviewed_at, created_at")
     .eq("doc_type", "register_page")
     .order("doc_date", { ascending: false, nullsFirst: false })
     .order("created_at", { ascending: false })
     .limit(60);
   if (query && searching) query = query.textSearch("search", q!, { type: "websearch", config: "simple" });
 
-  const { data: pages } = query ? await query : { data: null };
+  const result = query ? await query : null;
+  if (result?.error) throw new Error("OPD documents unavailable");
+  const pages = result?.data;
   const list = me.isDemo ? getDemoDocuments("register_page", q) : (pages ?? []);
   const { data: signed } = supabase && list.length
     ? await supabase.storage.from("documents").createSignedUrls(list.map((p) => p.storage_path), 300)
@@ -39,7 +43,7 @@ export default async function OpdRegisterPage({ searchParams }: { searchParams: 
   const urlByPath = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]));
 
   // Group pages by register date so a day's pages sit together.
-  const byDate = new Map<string, typeof list>();
+  const byDate = new Map<string, (typeof list)[number][]>();
   for (const p of list) {
     const key = p.doc_date ?? "undated";
     byDate.set(key, [...(byDate.get(key) ?? []), p]);
@@ -98,8 +102,10 @@ export default async function OpdRegisterPage({ searchParams }: { searchParams: 
       url={url} path={p.storage_path} title={documentTypeLabel(p.doc_type, t)}
       text={p.ocr_text} className="h-40"
     />
+                        <OcrPageReview id={p.id} coverage={p.ocr_pages} reviewed={Boolean(p.ocr_reviewed_at)} doctor={me.role === "doctor" && !me.isDemo} />
+                        {url && !p.ocr_reviewed_at && <OcrRetryButton documentId={p.id} url={url} path={p.storage_path} isDemo={Boolean(me.isDemo)} />}
                         <div className="mt-auto flex flex-wrap items-center justify-between gap-1.5 p-2">
-                          <Tag tone={status.tone}>{t(status.labelKey)}</Tag>
+                          <Tag tone={p.ocr_status === "done" && !p.ocr_reviewed_at ? "warning" : status.tone}>{p.ocr_status === "done" && !p.ocr_reviewed_at ? "Extracted — unverified" : t(status.labelKey)}</Tag>
                           {me.role === "doctor" && <DeleteDocumentButton documentId={p.id} compact />}
                         </div>
                       </li>

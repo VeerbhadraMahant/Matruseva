@@ -54,8 +54,8 @@ const STATUS_KEYS: Record<string, MessageKey> = {
   missed: "clinical.status.missed",
 };
 /** Care-event status badge text ("due" reads "Due now"). */
-export function careStatusLabel(status: string, t: Translator): string {
-  const key = STATUS_KEYS[status];
+export function careStatusLabel(status: string, t: Translator, skippedReason?: string | null): string {
+  const key = STATUS_KEYS[status === "skipped" && skippedReason === "late_booking" ? "missed" : status];
   return key ? t(key) : status;
 }
 

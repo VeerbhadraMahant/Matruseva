@@ -70,14 +70,19 @@ export function generateCounseling(
   lang: CounselingLanguage = "hi"
 ): GeneratedCounseling {
   const name = data.patientName.trim();
-  const weeks = data.gaWeeks ?? 24;
+  const weeks = data.gaWeeks ?? null;
+  const hb = data.hb ?? null;
+  const bpSys = data.bpSys ?? null;
+  const bpDia = data.bpDia ?? null;
+  if (weeks === null || hb === null || bpSys === null || bpDia === null || ![weeks, hb, bpSys, bpDia].every(Number.isFinite) || weeks < 0 || hb <= 0 || bpSys <= 0 || bpDia <= 0) {
+    const label = COUNSELING_LANGUAGES.find(l => l.code === lang)!;
+    const missing = { en: "Clinical measurements not recorded. Ask the clinician to review before individualized counseling.", hi: "चिकित्सकीय माप दर्ज नहीं हैं। व्यक्तिगत परामर्श से पहले डॉक्टर से जाँच कराएँ।", mr: "वैद्यकीय मोजमाप नोंदलेले नाहीत. वैयक्तिक सल्ल्यापूर्वी डॉक्टरांकडून तपासणी करा.", gu: "તબીબી માપ નોંધાયેલા નથી. વ્યક્તિગત સલાહ પહેલાં ડૉક્ટર પાસે તપાસ કરાવો." }[lang];
+    return { language: lang, languageLabel: label.label, nativeLabel: label.nativeLabel, speechText: missing, sections: [{ title: label.nativeLabel, content: missing }], whatsappMessage: missing, dangerSigns: [] };
+  }
   const month = getPregnancyMonth(weeks);
   const trimester = data.trimester ?? (weeks <= 12 ? 1 : weeks <= 27 ? 2 : 3);
-  const hb = data.hb ?? 10.5;
   const isAnemic = hb < 11.0;
   const isSeverelyAnemic = hb < 7.0;
-  const bpSys = data.bpSys ?? 120;
-  const bpDia = data.bpDia ?? 80;
   const isHighBp = bpSys >= 140 || bpDia >= 90;
   const clinic = data.clinicName || "मातृसेतु क्लिनिक";
   const customNote = data.doctorCustomNote?.trim() ? ` ${data.doctorCustomNote.trim()}` : "";

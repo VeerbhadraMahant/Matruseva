@@ -300,16 +300,12 @@ export async function processBotReply(
   const isDemo = isDemoActive(cookieStore);
 
   if (isDemo) {
-    const { detectLanguage } = await import("@/lib/whatsappBot");
+    const { detectIntent, detectLanguage } = await import("@/lib/whatsappBot");
     const detectedLang = lang || detectLanguage(replyText, "en");
-    const lowered = replyText.trim().toLowerCase();
-    const isConfirm = lowered === "1" || lowered === "१" || lowered.includes("confirm") || lowered.includes("yes") || lowered.includes("haan") || lowered.includes("हो") || lowered.includes("आएंगे") || lowered.includes("आऊंगी");
-    const isDanger = lowered.includes("headache") || lowered.includes("bleed") || lowered.includes("pain") || lowered.includes("चक्कर") || lowered.includes("दर्द") || lowered.includes("रक्त");
-    const reply = isDanger
-      ? "⚠️ DANGER SIGN ALERT: Please visit the 24x7 emergency maternity unit or call 108 immediately."
-      : isConfirm
-      ? "✅ Visit Confirmed: Thank you! Your appointment has been recorded at MatruSetu Clinic."
-      : "🏥 MatruSetu Clinic: Thank you for your message. Our staff will follow up shortly.";
+    const isConfirm = detectIntent(replyText) === "confirm";
+    const reply = isConfirm
+      ? "Demo: the visit confirmation has been recorded."
+      : "Demo: this message requires staff follow-up.";
     const outcome = isConfirm ? "will_visit" : "reached";
     logDemoContact(patientId, "whatsapp", outcome, `Bot reply (${detectedLang.toUpperCase()}): "${replyText.slice(0, 100)}"`);
     revalidatePath("/calls");
@@ -327,24 +323,5 @@ export async function processBotReply(
     };
   }
 
-  // handleIncomingWhatsAppMessage uses the service-role client, so confirm
-  // through the RLS-scoped client that this patient belongs to the caller's clinic.
-  const [supabase] = await Promise.all([createClient(), getCurrentUser()]);
-  const { data: owned } = await supabase.from("patients").select("id").eq("id", patientId).maybeSingle();
-  if (!owned) return { error: t("calls.error.patientNotFound") };
-
-  const { handleIncomingWhatsAppMessage } = await import("@/lib/whatsappBot");
-  const result = await handleIncomingWhatsAppMessage({
-    patientId,
-    messageText: replyText,
-    preferredLang: lang,
-  });
-
-  if (!result.success && result.error) {
-    return { error: result.error };
-  }
-
-  revalidatePath("/calls");
-  revalidatePath(`/patients/${patientId}`);
-  return { error: null, result };
+  return { error: t("calls.error.patientNotFound") };
 }

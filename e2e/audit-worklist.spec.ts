@@ -132,8 +132,9 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 1440, height: 900 
     const filters = main.getByRole("group", { name: "Filter worklist" });
     expect(await filters.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     const due = filters.getByRole("button", { name: /^Due today/ });
-    await due.scrollIntoViewIfNeeded();
+    await due.evaluate((element) => element.scrollIntoView({ block: "center" }));
     await expect(due).toBeInViewport({ ratio: 1 });
+    await due.click({ trial: true });
   });
 }
 
@@ -159,12 +160,27 @@ test("follow-up uses the recent manual outcomes in the contact record", async ({
   const row = page.getByRole("main").locator("ol > li").filter({ hasText: "Rekha Yadav" });
   await row.getByRole("button", { name: "Log outcome" }).click();
   const form = row.locator("form");
+  let submit: () => void = () => {};
+  const firstSubmission = new Promise<void>((resolve) => { submit = resolve; });
+  await page.route("**/calls", async (route) => {
+    if (route.request().method() === "POST") await firstSubmission;
+    await route.continue();
+  });
+  const outcome = form.getByRole("combobox", { name: "Outcome" });
+  await outcome.selectOption("no_answer");
+  await form.getByRole("button", { name: "Log", exact: true }).click();
+  try {
+    await expect(outcome).toBeDisabled();
+    await expect(form.getByRole("combobox", { name: "Contact channel" })).toBeDisabled();
+  } finally {
+    submit();
+  }
+  await expect(row.getByText("No answer", { exact: true }).and(row.locator("span"))).toBeVisible();
   async function log(outcome: string, label: string) {
     await form.getByRole("combobox", { name: "Outcome" }).selectOption(outcome);
     await form.getByRole("button", { name: "Log", exact: true }).click();
     await expect(row.getByText(label, { exact: true }).and(row.locator("span"))).toBeVisible();
   }
-  await log("no_answer", "No answer");
   await log("wrong_number", "Wrong number");
   await expect(row.getByText("Unreachable ×2")).toBeVisible();
   await log("refused", "Refused");

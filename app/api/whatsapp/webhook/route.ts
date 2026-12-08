@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { boundedBody, BodyTooLargeError } from "@/lib/boundedBody";
 import { handleIncomingWhatsAppMessage } from "@/lib/whatsappBot";
 
 export const dynamic = "force-dynamic";
+const MAX_WEBHOOK_BYTES = 256 * 1024;
 
 function safeEqual(a: string, b: string): boolean {
   const ab = Buffer.from(a);
@@ -11,7 +13,7 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 /** Verifies Meta's X-Hub-Signature-256 (HMAC-SHA256 of the raw body, keyed with the app secret). */
-function hasValidSignature(rawBody: string, header: string | null, appSecret: string): boolean {
+function hasValidSignature(rawBody: Buffer, header: string | null, appSecret: string): boolean {
   if (!header?.startsWith("sha256=")) return false;
   const expected = createHmac("sha256", appSecret).update(rawBody).digest("hex");
   return safeEqual(header.slice("sha256=".length), expected);
@@ -22,6 +24,7 @@ function hasValidSignature(rawBody: string, header: string | null, appSecret: st
  * Requires WHATSAPP_VERIFY_TOKEN — there is deliberately no default value.
  */
 export async function GET(req: NextRequest) {
+  if (process.env.ENABLE_WHATSAPP_WEBHOOK !== "1") return new Response(null, { status: 404 });
   const { searchParams } = req.nextUrl;
   const mode = searchParams.get("hub.mode");
   const token = searchParams.get("hub.verify_token");
@@ -44,18 +47,24 @@ export async function GET(req: NextRequest) {
  * `processBotReply` server action instead.
  */
 export async function POST(req: NextRequest) {
+  if (process.env.ENABLE_WHATSAPP_WEBHOOK !== "1") return new Response(null, { status: 404 });
   const appSecret = process.env.WHATSAPP_APP_SECRET;
   if (!appSecret) {
     return NextResponse.json({ error: "Webhook not configured" }, { status: 503 });
   }
 
-  const rawBody = await req.text();
+  let rawBody: Buffer;
+  try {
+    rawBody = Buffer.from(await boundedBody(req, MAX_WEBHOOK_BYTES));
+  } catch (err) {
+    return NextResponse.json({ error: "Unable to read webhook payload" }, { status: err instanceof BodyTooLargeError ? 413 : 400 });
+  }
   if (!hasValidSignature(rawBody, req.headers.get("x-hub-signature-256"), appSecret)) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 
   try {
-    const body = JSON.parse(rawBody);
+    const body = JSON.parse(rawBody.toString("utf8"));
 
     if (body.object === "whatsapp_business_account" && Array.isArray(body.entry)) {
       for (const entry of body.entry) {
@@ -92,8 +101,8 @@ export async function POST(req: NextRequest) {
                         }),
                       }
                     );
-                  } catch (apiErr) {
-                    console.error("Meta Graph API delivery error:", apiErr);
+                  } catch {
+                    console.error("Meta Graph API delivery failed");
                   }
                 }
               }
@@ -106,8 +115,8 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ error: "Invalid payload format" }, { status: 400 });
-  } catch (err: unknown) {
-    console.error("WhatsApp webhook error:", err);
+  } catch {
+    console.error("WhatsApp webhook processing failed");
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

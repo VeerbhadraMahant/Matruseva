@@ -12,6 +12,15 @@ import {
 } from "./demo-data";
 
 describe("Demo Data Operations (Zero-Fetch Local Evaluation)", () => {
+  it("leaves unrecorded demographics and visits blank and rejects unknown patient IDs", () => {
+    const id = addDemoPatient({ name: "Synthetic blank intake", lmp: "2026-09-01", rhNegative: false });
+    expect(getDemoPatientDetail(id)).toMatchObject({
+      patient: { id, age: null, gravida: null, para: null, clinic_patient_no: null },
+      visits: [],
+    });
+    expect(getDemoPatientDetail("no-such-synthetic-patient")).toBeNull();
+  });
+
   it("registers a new demo patient and computes valid gestational age and ANC schedule", () => {
     const newId = addDemoPatient({
       name: "Rani Mukherjee",

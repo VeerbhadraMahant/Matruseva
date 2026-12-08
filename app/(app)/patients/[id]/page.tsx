@@ -1,3 +1,5 @@
+import { clinicalReadUnavailable } from "@/lib/clinicalRead";
+import { ClinicalUnavailable } from "@/components/ClinicalUnavailable";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -11,7 +13,7 @@ import { daysBetween, formatContactDate, formatDate, formatGravidaPara, formatSh
 import { bpFlag, hbFlag, fhrFlag, patientFlags, vitalsFlags, sortFlags, localizeFlags } from "@/lib/clinical";
 import {
   telLink,
-  whatsAppLink,
+  patientWhatsAppLink,
   allLanguageMessages,
   type MessageTemplates,
   type ReminderReason,
@@ -28,13 +30,16 @@ import { EditPatientButton } from "@/components/EditPatientModal";
 import { VitalsTrendCharts } from "@/components/VitalsTrendCharts";
 import { PatientDetailInteractive } from "@/components/PatientDetailInteractive";
 import { DocumentUploader } from "@/components/DocumentUploader";
-import { ExtractedValues } from "@/components/ExtractedValues";
+import { OcrRetryButton } from "@/components/OcrRetryButton";
+import { OcrPageReview } from "@/components/OcrPageReview";
 import { DeleteDocumentButton } from "@/components/DeleteDocumentButton";
 import { Panel, Tag, Empty, SEVERITY_TONE, buttonPrimary, buttonSecondary, card, pageBody, th, td, type Tone } from "@/components/ui";
 import type { CareEventStatus, ContactOutcome, FollowUpRisk } from "@/lib/supabase/enums";
 import { getDemoPatientDetail } from "@/lib/demo-data";
 import { getPatientPostnatal } from "@/lib/postnatalData";
 import { PostnatalPanel } from "@/components/postnatal/PostnatalPanel";
+import { readPatientHistory } from "@/lib/patientHistory";
+import { isConsultationRecordingEnabled } from "@/lib/consultationConfig";
 
 const STATUS_TONE: Record<CareEventStatus, Tone> = {
   done: "ok",
@@ -75,6 +80,7 @@ interface CareEventRecord {
   due_from: string;
   due_to: string;
   completed_at: string | null;
+  skipped_reason: string | null;
   status: CareEventStatus;
 }
 
@@ -84,6 +90,8 @@ interface DocRecord {
   doc_date: string | null;
   storage_path: string;
   ocr_text?: string | null;
+  ocr_pages?: unknown;
+  ocr_reviewed_at?: string | null;
   created_at: string;
   /** Demo store only: inline image preview in place of a signed storage URL. */
   data_url?: string | null;
@@ -118,6 +126,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
 
   if (isDemo) {
     const demo = getDemoPatientDetail(id);
+    if (!demo) notFound();
     patient = demo.patient as unknown as PatientRecord;
     careEvents = demo.careEvents as CareEventRecord[];
     visits = demo.visits.map((v) => ({
@@ -142,22 +151,12 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
     contacts = demo.contacts as ContactRecord[];
     risk = demo.risk as RiskRecord;
   } else if (supabase) {
-    const [pRes, ceRes, vRes, dRes, cRes, rRes] = await Promise.all([
+    const [pRes, history, dRes, cRes, rRes] = await Promise.all([
       supabase.from("patients").select("*").eq("id", id).maybeSingle(),
-      supabase
-        .from("care_event_status")
-        .select("id, name, kind, due_from, due_to, completed_at, status")
-        .eq("patient_id", id)
-        .order("due_from"),
-      supabase
-        .from("visits")
-        .select("*")
-        .eq("patient_id", id)
-        .order("visit_date", { ascending: false })
-        .order("created_at", { ascending: false }),
+      readPatientHistory(supabase, id),
       supabase
         .from("documents")
-        .select("id, doc_type, doc_date, storage_path, ocr_text, created_at")
+        .select("id, doc_type, doc_date, storage_path, ocr_text, ocr_pages, ocr_reviewed_at, created_at")
         .eq("patient_id", id)
         .order("created_at", { ascending: false }),
       supabase
@@ -168,9 +167,11 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
         .limit(20),
       supabase.from("patient_followup_risk").select("risk, next_visit_date").eq("patient_id", id).maybeSingle(),
     ]);
+    if (!pRes.error && !pRes.data) notFound();
+    if (!history.data || clinicalReadUnavailable([pRes, dRes, cRes, rRes], rRes.data?.risk)) return <ClinicalUnavailable href={`/patients/${id}`} />;
     patient = pRes.data as PatientRecord | null;
-    careEvents = (ceRes.data ?? []) as CareEventRecord[];
-    visits = (vRes.data ?? []) as VisitRecord[];
+    careEvents = history.data.careEvents as CareEventRecord[];
+    visits = history.data.visits;
     documents = (dRes.data ?? []) as DocRecord[];
     contacts = (cRes.data ?? []) as ContactRecord[];
     risk = rRes.data as RiskRecord | null;
@@ -192,6 +193,8 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
     doc_date: d.doc_date,
     storage_path: d.storage_path,
     ocr_text: d.ocr_text ?? null,
+    ocr_pages: d.ocr_pages,
+    ocr_reviewed_at: d.ocr_reviewed_at,
     url: d.data_url ?? urlByPath.get(d.storage_path) ?? null,
     created_at: d.created_at,
   }));
@@ -201,7 +204,8 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
   const ga = lmp ? gestationalAge(lmp, today) : null;
   const eddIso =
     patient.edd ?? (lmp ? toISODate(new Date(lmp.getFullYear(), lmp.getMonth(), lmp.getDate() + 280)) : null);
-  const followUpRisk = (risk?.risk as FollowUpRisk) ?? "on_track";
+  if (clinicalReadUnavailable([], risk?.risk) || !risk) return <ClinicalUnavailable href={`/patients/${id}`} />;
+  const followUpRisk = risk.risk;
   const nextVisit = risk?.next_visit_date ?? null;
 
   const events = (careEvents ?? []).map((ce) => ({
@@ -211,6 +215,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
     dueFrom: ce.due_from!,
     dueTo: ce.due_to!,
     completedAt: ce.completed_at,
+    skippedReason: ce.skipped_reason,
     status: ce.status as CareEventStatus,
   }));
   const openCount = events.filter((e) => e.status === "overdue").length;
@@ -247,9 +252,9 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
     clinic?.name
   );
   const whatsappByLang = {
-    en: patient.phone ? whatsAppLink(patient.phone, messagesByLang.en) : null,
-    hi: patient.phone ? whatsAppLink(patient.phone, messagesByLang.hi) : null,
-    mr: patient.phone ? whatsAppLink(patient.phone, messagesByLang.mr) : null,
+    en: patient.phone ? patientWhatsAppLink(patient.phone, messagesByLang.en) : null,
+    hi: patient.phone ? patientWhatsAppLink(patient.phone, messagesByLang.hi) : null,
+    mr: patient.phone ? patientWhatsAppLink(patient.phone, messagesByLang.mr) : null,
   };
   const wa = whatsappByLang[defaultLang];
   const visitWorkspace = (
@@ -322,10 +327,12 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
                   <FileText size={16} weight="bold" className="text-[var(--color-primary)]" aria-hidden />
                   <span>{t("patientDetail.header.report")}</span>
                 </Link>
-                <Link href={`/patients/${patient.id}/consult`} className={buttonSecondary} title={t("consult.openTitle")}>
-                  <Microphone size={16} weight="bold" className="text-[var(--color-primary)]" aria-hidden />
-                  <span>{t("consult.open")}</span>
-                </Link>
+                {me.isDemo && isConsultationRecordingEnabled() && (
+                  <Link href={`/patients/${patient.id}/consult`} className={buttonSecondary} title={t("consult.openTitle")}>
+                    <Microphone size={16} weight="bold" className="text-[var(--color-primary)]" aria-hidden />
+                    <span>{t("consult.open")}</span>
+                  </Link>
+                )}
                 <VoiceCounselorButton
                   data={{
                     patientId: patient.id,
@@ -333,13 +340,13 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
                     phone: patient.phone,
                     age: patient.age,
                     gaWeeks: ga?.weeks ?? null,
-                    trimester: (ga ? trimester(ga) : 2) as 1 | 2 | 3,
+                    trimester: ga ? trimester(ga) : null,
                     bpSys: latest?.bp_sys ?? null,
                     bpDia: latest?.bp_dia ?? null,
                     hb: latest?.hb ?? null,
                     fhr: latest?.fhr ?? null,
                     riskFlags: flags.map((f) => f.label),
-                    nextVisitDate: firstOverdue?.dueFrom ?? null,
+                    nextVisitDate: nextVisit,
                     clinicName: me.clinicName,
                   }}
                 />
@@ -385,7 +392,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
                     patientName: patient.name,
                     phone: patient.phone,
                     gaWeeks: ga?.weeks ?? null,
-                    trimester: (ga ? trimester(ga) : 2) as 1 | 2 | 3,
+                    trimester: ga ? trimester(ga) : null,
                     hb: latest?.hb ?? null,
                     clinicName: me.clinicName,
                   }}
@@ -544,7 +551,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
               {events.length === 0 ? (
                 <Empty>{t("patientDetail.schedule.empty")}</Empty>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto" role="region" aria-label={t("patientDetail.panel.schedule")} tabIndex={0}>
                   <table className="w-full text-[14px]">
                     <thead>
                       <tr>
@@ -567,7 +574,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
                             {formatShortDate(e.dueFrom, locale)} – {formatShortDate(e.dueTo, locale)}
                           </td>
                           <td className={td}>
-                            <Tag tone={STATUS_TONE[e.status]}>{careStatusLabel(e.status, t)}</Tag>
+                            <Tag tone={STATUS_TONE[e.status]}>{careStatusLabel(e.status, t, e.skippedReason)}</Tag>
                             {e.status === "done" && e.completedAt && (
                               <span className="num ml-1.5 text-[12px]">{formatShortDate(e.completedAt, locale)}</span>
                             )}
@@ -589,7 +596,7 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
               {visitList.length === 0 ? (
                 <Empty>{t("patientDetail.visits.empty")}</Empty>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto" role="region" aria-label={t("patientDetail.panel.visits")} tabIndex={0}>
                   <table className="w-full text-[14px]">
                     <thead>
                       <tr>
@@ -702,9 +709,10 @@ export default async function PatientDetailPage({ params }: { params: Promise<{ 
                             </span>
                           </p>
                         </a>
-                        {doc.ocr_text && (
+                        {(
                           <div className="px-2 pb-2">
-                            <ExtractedValues text={doc.ocr_text} />
+                            <OcrPageReview id={doc.id} coverage={doc.ocr_pages} reviewed={Boolean(doc.ocr_reviewed_at)} doctor={me.role === "doctor" && !isDemo} />
+                            {url && !doc.ocr_reviewed_at && <OcrRetryButton documentId={doc.id} url={url} path={doc.storage_path} isDemo={isDemo} />}
                           </div>
                         )}
                         {me.role === "doctor" && (

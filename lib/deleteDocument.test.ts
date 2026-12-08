@@ -81,100 +81,28 @@ describe("deleteDocument server action", () => {
       isDemo: false,
     });
 
+    const path = "clinic-1/patient-uuid-1/file.jpg";
     const removeMock = vi.fn().mockResolvedValue({ data: [{ name: "file.jpg" }], error: null });
-    const deleteSelectMock = vi.fn().mockResolvedValue({ data: [{ id: "doc-uuid-1" }], error: null });
-    const deleteEqMock = vi.fn().mockReturnValue({ select: deleteSelectMock });
-    const maybeSingleMock = vi.fn().mockResolvedValue({
-      data: {
-        id: "doc-uuid-1",
-        patient_id: "patient-uuid-1",
-        storage_path: "clinic-1/patient-uuid-1/file.jpg",
-      },
-      error: null,
-    });
-    const selectEqMock = vi.fn().mockReturnValue({ maybeSingle: maybeSingleMock });
-
-    createClientMock.mockResolvedValue({
-      from: (table: string) => {
-        expect(table).toBe("documents");
-        return {
-          select: () => ({ eq: selectEqMock }),
-          delete: () => ({ eq: deleteEqMock }),
-        };
-      },
-      storage: {
-        from: (bucket: string) => {
-          expect(bucket).toBe("documents");
-          return { remove: removeMock };
-        },
-      },
-    });
-
-    const res = await deleteDocument("doc-uuid-1");
-    expect(res).toEqual({ error: null });
-    expect(selectEqMock).toHaveBeenCalledWith("id", "doc-uuid-1");
-    expect(deleteEqMock).toHaveBeenCalledWith("id", "doc-uuid-1");
-    expect(removeMock).toHaveBeenCalledWith(["clinic-1/patient-uuid-1/file.jpg"]);
-    expect(revalidatePathMock).toHaveBeenCalledWith("/documents");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/opd");
+    const rpc = vi.fn().mockResolvedValue({ data: path, error: null });
+    const clear = vi.fn().mockResolvedValue({ error: null });
+    const query = { eq: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: { id: "doc-uuid-1", patient_id: "patient-uuid-1", storage_path: path }, error: null }) };
+    createClientMock.mockResolvedValue({ from: (table: string) => table === "documents" ? { select: () => query } : { delete: () => ({ eq: () => ({ eq: clear }) }) }, rpc, storage: { from: () => ({ remove: removeMock }) } });
+    expect(await deleteDocument("doc-uuid-1")).toEqual({ error: null });
+    expect(rpc).toHaveBeenCalledWith("delete_document_queued", { p_document_id: "doc-uuid-1" });
+    expect(removeMock).toHaveBeenCalledWith([path]); expect(clear).toHaveBeenCalledWith("storage_path", path);
     expect(revalidatePathMock).toHaveBeenCalledWith("/patients/patient-uuid-1");
   });
-
-  it("returns notFound when document does not exist in Supabase", async () => {
-    getCurrentUserMock.mockResolvedValue({
-      userId: "doc-user-1",
-      clinicId: "clinic-1",
-      clinicName: "Clinic",
-      fullName: "Dr. Rao",
-      role: "doctor",
-      isDemo: false,
-    });
-
-    const maybeSingleMock = vi.fn().mockResolvedValue({ data: null, error: null });
-    createClientMock.mockResolvedValue({
-      from: () => ({
-        select: () => ({ eq: () => ({ maybeSingle: maybeSingleMock }) }),
-      }),
-    });
-
-    const res = await deleteDocument("missing-id");
-    expect(res.error).toBe("documents.error.notFound");
+  it("does not delete storage when transactional row deletion fails", async () => {
+    getCurrentUserMock.mockResolvedValue({ role: "doctor", clinicId: "clinic-1", isDemo: false });
+    const remove = vi.fn(); const query = { eq: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: { id: "d", storage_path: "clinic-1/inbox/file.jpg" }, error: null }) };
+    createClientMock.mockResolvedValue({ from: () => ({ select: () => query }), rpc: vi.fn().mockResolvedValue({ error: { message: "transaction failed" } }), storage: { from: () => ({ remove }) } });
+    expect((await deleteDocument("d")).error).toBe("transaction failed"); expect(remove).not.toHaveBeenCalled();
   });
-
-  it("revalidates and surfaces storage error if DB delete succeeds but storage remove fails", async () => {
-    getCurrentUserMock.mockResolvedValue({
-      userId: "doc-user-1",
-      clinicId: "clinic-1",
-      clinicName: "Clinic",
-      fullName: "Dr. Rao",
-      role: "doctor",
-      isDemo: false,
-    });
-
-    const removeMock = vi.fn().mockResolvedValue({ data: null, error: { message: "Bucket permission denied" } });
-    const deleteSelectMock = vi.fn().mockResolvedValue({ data: [{ id: "doc-uuid-2" }], error: null });
-    const maybeSingleMock = vi.fn().mockResolvedValue({
-      data: {
-        id: "doc-uuid-2",
-        patient_id: null,
-        storage_path: "clinic-1/inbox/file2.jpg",
-      },
-      error: null,
-    });
-
-    createClientMock.mockResolvedValue({
-      from: () => ({
-        select: () => ({ eq: () => ({ maybeSingle: maybeSingleMock }) }),
-        delete: () => ({ eq: () => ({ select: deleteSelectMock }) }),
-      }),
-      storage: {
-        from: () => ({ remove: removeMock }),
-      },
-    });
-
-    const res = await deleteDocument("doc-uuid-2");
-    expect(res.error).toBe("Bucket permission denied");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/documents");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/opd");
+  it("reports storage failure and retains the cleanup queue", async () => {
+    getCurrentUserMock.mockResolvedValue({ role: "doctor", clinicId: "clinic-1", isDemo: false });
+    const path = "clinic-1/inbox/file.jpg"; const clear = vi.fn();
+    const query = { eq: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: { id: "d", storage_path: path }, error: null }) };
+    createClientMock.mockResolvedValue({ from: (table: string) => table === "documents" ? { select: () => query } : { delete: clear }, rpc: vi.fn().mockResolvedValue({ data: path, error: null }), storage: { from: () => ({ remove: vi.fn().mockResolvedValue({ error: { message: "storage failure" } }) }) } });
+    expect((await deleteDocument("d")).error).toContain("storage cleanup is pending"); expect(clear).not.toHaveBeenCalled();
   });
 });

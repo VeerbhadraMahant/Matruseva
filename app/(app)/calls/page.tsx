@@ -7,7 +7,7 @@ import { daysBetween } from "@/lib/format";
 import { todayInClinicTimezone, toISODate } from "@/lib/today";
 import {
   telLink,
-  whatsAppLink,
+  patientWhatsAppLink,
   allLanguageMessages,
   type ReminderReason,
   type MessageTemplates,
@@ -103,9 +103,9 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
       const item = r.overdue[0]?.name;
       const messagesByLang = allLanguageMessages(r.name, reason, item, templates, clinic?.name);
       const whatsappByLang = {
-        en: r.phone ? whatsAppLink(r.phone, messagesByLang.en) : null,
-        hi: r.phone ? whatsAppLink(r.phone, messagesByLang.hi) : null,
-        mr: r.phone ? whatsAppLink(r.phone, messagesByLang.mr) : null,
+        en: r.phone ? patientWhatsAppLink(r.phone, messagesByLang.en) : null,
+        hi: r.phone ? patientWhatsAppLink(r.phone, messagesByLang.hi) : null,
+        mr: r.phone ? patientWhatsAppLink(r.phone, messagesByLang.mr) : null,
       };
       const summary = summaryBy.get(r.id);
       const last = summary?.lastContact;

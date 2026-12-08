@@ -118,6 +118,9 @@ describe("haemoglobin", () => {
     ["एचबी ९.५", 9.5],
     ["हिमोग्लोबिन दस दशमलव पाँच", 10.5],
     ["hemoglobin 10.5 g/dl", 10.5],
+    ["weight 58 kg, hema globin 10.5", 10.5],
+    ["hemo globin ten point five", 10.5],
+    ["Himagloban 10.5", 10.5],
   ])("%s", (text, expected) => {
     expect(p(text).hb).toBe(expected);
   });
@@ -128,6 +131,10 @@ describe("haemoglobin", () => {
     expect(p("hb 21").rejected).toEqual([{ field: "hb", text: "21" }]);
     expect(p("hb 3").hb).toBe(3);
     expect(p("hb 20").hb).toBe(20);
+  });
+
+  it("leaves a split haemoglobin phrase blank without an explicit value", () => {
+    expect(p("hema globin was not measured, weight 58 kg").hb).toBeNull();
   });
 });
 

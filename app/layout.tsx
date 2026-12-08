@@ -1,32 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans, IBM_Plex_Mono, Noto_Sans_Devanagari } from "next/font/google";
 import "./globals.css";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { messagesForAreas } from "@/lib/i18n/messages";
 import { I18nProvider } from "@/lib/i18n/provider";
+import { isDemoModeEnabled } from "@/lib/demo";
 
-const body = IBM_Plex_Sans({
-  variable: "--font-body",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
-
-const mono = IBM_Plex_Mono({
-  variable: "--font-mono-face",
-  subsets: ["latin"],
-  weight: ["400", "500"],
-});
-
-// IBM Plex Sans has no Devanagari glyphs; this is the per-glyph fallback for
-// Hindi/Marathi (see --font-body stack in globals.css). Not preloaded so English
-// users never pay for it; the browser fetches it only when Devanagari renders.
-const devanagari = Noto_Sans_Devanagari({
-  variable: "--font-devanagari",
-  subsets: ["devanagari", "latin"],
-  weight: ["400", "500", "600", "700"],
-  display: "swap",
-  preload: false,
-});
+function isMarketPreview() {
+  return isDemoModeEnabled() && process.env.MATRUSEVA_MARKET_PREVIEW === "1";
+}
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
@@ -34,6 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: "MatruSetu",
     description: t("shell.meta.description"),
     manifest: "/manifest.webmanifest",
+    ...(isMarketPreview() && { robots: { index: false, follow: false } }),
   };
 }
 
@@ -52,9 +34,18 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang={locale}
-      className={`${body.variable} ${mono.variable} ${devanagari.variable} h-full antialiased`}
+      className="h-full antialiased"
     >
       <body className="min-h-dvh flex flex-col">
+        {isMarketPreview() && (
+          <p className="bg-amber-100 px-3 py-2 text-center text-sm font-medium text-amber-950">
+            {locale === "hi"
+              ? "परीक्षण के लिए डेमो। केवल काल्पनिक रिकॉर्ड इस्तेमाल करें।"
+              : locale === "mr"
+                ? "चाचणीसाठी डेमो. फक्त काल्पनिक नोंदी वापरा."
+                : "Testing preview. Use fictional records only."}
+          </p>
+        )}
         <I18nProvider locale={locale} messages={messagesForAreas(locale, PUBLIC_AREAS)}>
           {children}
         </I18nProvider>

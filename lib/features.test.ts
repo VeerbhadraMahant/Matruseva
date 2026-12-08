@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import {
   closeDemoPregnancy,
@@ -17,6 +18,7 @@ describe("FEATURE 1: Delivery Outcome Recording & Pregnancy Closure", () => {
     const patientId = "p2-sunita-verma";
 
     const initial = getDemoPatientDetail(patientId);
+    assert(initial);
     expect(initial.patient.status).toBe("active");
 
     const res = closeDemoPregnancy(patientId, {
@@ -29,6 +31,7 @@ describe("FEATURE 1: Delivery Outcome Recording & Pregnancy Closure", () => {
     expect(res.error).toBeNull();
 
     const updated = getDemoPatientDetail(patientId);
+    assert(updated);
     expect(updated.patient.status).toBe("delivered");
     expect(updated.patient.pregnancy_status).toBe("delivered");
     expect(updated.patient.delivery_date).toBe("2026-10-01");

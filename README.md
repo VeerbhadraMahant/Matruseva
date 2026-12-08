@@ -44,8 +44,8 @@ npx supabase db push
 | `npm test` / `npm run test:watch` | Unit tests (Vitest; 14 files, 95 tests) |
 | `npm run db:validate` | Offline SQL syntax check for migrations |
 | `npm run db:seed` | Seed a demo clinic with synthetic patients (needs `SUPABASE_SERVICE_ROLE_KEY`) |
-| `npm run smoke:keys` | Read-only check that Supabase (anon, service role), Gemini (each model in `lib/consultation.ts`), Sarvam and optional WhatsApp Graph credentials work, and that `LISTEN_LINK_SECRET`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` and `NEXT_PUBLIC_SITE_URL` are set sensibly. Prints names and statuses only; exits 1 if a required check fails |
-| `npm run test:e2e` | Playwright golden-path test (needs a running dev server + live Supabase credentials — not run in CI, see `playwright.config.ts`) |
+| `npm run smoke:keys` | Read-only check that Supabase (anon, service role), local loopback inference and optional WhatsApp Graph credentials work, and that `LISTEN_LINK_SECRET`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` and `NEXT_PUBLIC_SITE_URL` are set sensibly. Prints names and statuses only; exits 1 if a required check fails |
+| `npm run test:e2e` | Browser tests against a running synthetic environment. The golden path uses disposable local Supabase. See [the browser test guide](e2e/README.md) |
 
 CI (`.github/workflows/ci.yml`) runs lint, typecheck, unit tests, `db:validate`, `npm audit --omit=dev --audit-level=high` (fails on high/critical advisories) and a production build.
 
@@ -106,7 +106,7 @@ Also in the app:
 - **Clinical flags** (`lib/clinical.ts`) and FOGSI/MoHFW-based ANC protocol definitions (`lib/clinicalProtocols.ts`), shown as assistive prompts, not diagnoses; nutrition/diet guidance and a one-page patient report.
 - **Offline demo mode** (see above).
 
-Quality: Vitest unit tests (95), one Playwright golden-path spec against live Supabase, WCAG AA colour contrast and 44px touch targets, `npm audit --omit=dev` clean at the time of writing.
+See [QA verification](QA_VERIFICATION.md) for executed checks and [release readiness](RELEASE_READINESS.md) for the current release decision.
 
 Not yet done: Hindi/Marathi wording for the per-clinic message templates (the field holds one language per template; wording needs the Clinical Lead's review), proactive outbound reminders (the "bot reminder" action only composes the message and logs it; staff send via the one-tap WhatsApp link, and the webhook only replies to inbound messages — a production WhatsApp Business setup needs Meta Business verification, an external approval), and Clinical Lead sign-off on the default ANC schedule windows and follow-up-risk thresholds.
 
@@ -139,3 +139,6 @@ Not yet done: Hindi/Marathi wording for the per-clinic message templates (the fi
 `next.config.ts` sets a 30s client router cache for dynamic pages (mutations purge it) and long-lived cache headers for static assets.
 
 See `docs/SECURITY.md` for the security notes and `docs/ANALYSIS_REPORT.md` for a dated (partly superseded) project review.
+
+## Local clinical testing
+See [LAUNCH_CHECKLIST.md](LAUNCH_CHECKLIST.md) for local model installation, migrations, privacy and required verification. Clinical readiness is not established by source edits alone.

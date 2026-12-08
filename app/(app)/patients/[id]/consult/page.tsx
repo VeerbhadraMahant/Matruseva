@@ -1,21 +1,21 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
 import { getDemoStore } from "@/lib/demo-data";
 import { getT } from "@/lib/i18n/server";
 import { PageHeader, buttonSecondary, pageBody } from "@/components/ui";
 import { ConsultationRecorder } from "@/components/ConsultationRecorder";
+import { isConsultationRecordingEnabled } from "@/lib/consultationConfig";
 
 // Server Actions on this page download the transcript and wait on the summary model.
 export const maxDuration = 60;
 
 export default async function ConsultPage({ params }: { params: Promise<{ id: string }> }) {
+  if (!isConsultationRecordingEnabled()) notFound();
   const [{ id }, me, { t }] = await Promise.all([params, getCurrentUser(), getT()]);
 
-  const name = me.isDemo
-    ? getDemoStore().patients.find((p) => p.id === id)?.name
-    : (await (await createClient()).from("patients").select("name").eq("id", id).maybeSingle()).data?.name;
+  if (!me.isDemo) notFound();
+  const name = getDemoStore().patients.find((p) => p.id === id)?.name;
   if (!name) notFound();
 
   return (

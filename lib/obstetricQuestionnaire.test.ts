@@ -40,7 +40,9 @@ describe("obstetricQuestionnaire", () => {
     expect(res.pastHistory.previousDeliveryMode).toBe("LSCS");
     expect(res.pastHistory.pastPreEclampsia).toBe(true);
     expect(res.pastHistory.pastPPH).toBe(true);
-    expect(res.pastHistory.pastMiscarriages).toBe(2);
+    expect(res.pastHistory.pastMiscarriages).toBe("2+");
+    expect(res.pastHistory.interPregnancyMonths).toBeNull();
+    expect(res.pastHistory.interPregnancyInterval).toBe("<18m");
     expect(res.pastHistory.pastLowBirthWeight).toBe(true);
     expect(res.familyHistory.familyPreEclampsia).toBe(true);
     expect(res.familyHistory.familyDiabetes).toBe(true);

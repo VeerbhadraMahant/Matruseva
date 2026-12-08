@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useRef, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
 import { assignDocument, searchPatientsForAssign, getOpenCareEvents, type ActionResult } from "@/app/(app)/documents/actions";
 import { withSuccessToast } from "@/components/Toaster";
@@ -34,28 +34,37 @@ export function AssignDocumentForm({ documentId }: { documentId: string }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<{ id: string; name: string; phone: string | null }[]>([]);
   const [selected, setSelected] = useState<{ id: string; name: string } | null>(null);
+  const requestId = useRef(0);
+  const [lookupError, setLookupError] = useState("");
   const [careEvents, setCareEvents] = useState<{ id: string; name: string | null; status: string | null }[]>([]);
 
   function onSearchChange(value: string) {
+    const request = ++requestId.current;
     setQuery(value);
     setSelected(null);
+    setCareEvents([]);
+    setResults([]);
+    setLookupError("");
     if (value.trim().length < 2) {
       setResults([]);
       return;
     }
     startTransition(async () => {
-      const found = await searchPatientsForAssign(value);
-      setResults(found);
+      try { const found = await searchPatientsForAssign(value); if (request === requestId.current) setResults(found); }
+      catch { if (request === requestId.current) setLookupError("Patient search unavailable. Retry."); }
     });
   }
 
   function selectPatient(p: { id: string; name: string }) {
+    const request = ++requestId.current;
     setSelected(p);
     setResults([]);
+    setCareEvents([]);
+    setLookupError("");
     setQuery(p.name);
     startTransition(async () => {
-      const events = await getOpenCareEvents(p.id);
-      setCareEvents(events);
+      try { const events = await getOpenCareEvents(p.id); if (request === requestId.current) setCareEvents(events); }
+      catch { if (request === requestId.current) setLookupError("Care events unavailable. Select the patient again to retry."); }
     });
   }
 
@@ -110,6 +119,7 @@ export function AssignDocumentForm({ documentId }: { documentId: string }) {
         )}
       </div>
 
+      {lookupError && <p role="alert" className="text-sm text-[var(--color-overdue)]">{lookupError}</p>}
       {state.error && <p className="text-sm text-[var(--color-overdue)]">{state.error}</p>}
 
       <SaveButton />
