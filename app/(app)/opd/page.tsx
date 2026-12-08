@@ -105,7 +105,7 @@ export default async function OpdRegisterPage({ searchParams }: { searchParams: 
                         <OcrPageReview id={p.id} coverage={p.ocr_pages} reviewed={Boolean(p.ocr_reviewed_at)} doctor={me.role === "doctor" && !me.isDemo} />
                         {url && !p.ocr_reviewed_at && <OcrRetryButton documentId={p.id} url={url} path={p.storage_path} isDemo={Boolean(me.isDemo)} />}
                         <div className="mt-auto flex flex-wrap items-center justify-between gap-1.5 p-2">
-                          <Tag tone={p.ocr_status === "done" && !p.ocr_reviewed_at ? "warning" : status.tone}>{p.ocr_status === "done" && !p.ocr_reviewed_at ? "Extracted — unverified" : t(status.labelKey)}</Tag>
+                          <Tag tone={p.ocr_status === "done" && !p.ocr_reviewed_at ? "warning" : status.tone}>{p.ocr_status === "done" && !p.ocr_reviewed_at ? t("documents.extractedUnverified") : t(status.labelKey)}</Tag>
                           {me.role === "doctor" && <DeleteDocumentButton documentId={p.id} compact />}
                         </div>
                       </li>

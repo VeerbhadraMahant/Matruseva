@@ -1,4 +1,5 @@
 import { SupportedLanguage } from "@/lib/whatsapp";
+import { translate } from "@/lib/i18n/translate";
 import { isDuplicateRequest } from "@/lib/idempotency";
 
 export interface BotProcessResult {
@@ -179,7 +180,7 @@ export async function handleIncomingWhatsAppMessage({
     console.error("[whatsappBot] clinic lookup failed:", clinicError?.message);
     return {
       success: false,
-      replyText: "We could not reach the clinic system right now. Please call your clinic directly.",
+      replyText: translate(lang, "calls.whatsapp.clinicUnavailable"),
       actionTaken: "fallback",
       patientId: patient.id,
       patientName: patient.name,

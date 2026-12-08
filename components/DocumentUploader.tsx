@@ -245,7 +245,7 @@ export function DocumentUploader({
               <span className={it.status === "failed" ? "text-[var(--color-danger,#b42318)]" : "text-[var(--color-charcoal)]"}>
                 {it.status === "uploading" && t("documents.uploader.uploading")}
                 {it.status === "ocr" && t("documents.uploader.reading")}
-                {it.status === "done" && `Extracted — doctor review required${it.engine ? ` · ${it.engine}` : ""}`}
+                {it.status === "done" && `${t("documents.uploader.extracted")}${it.engine ? ` · ${it.engine}` : ""}`}
                 {it.status === "failed" && `${t("documents.uploader.failed")}${it.error ? `: ${it.error}` : ""}`}
               </span>
             </li>

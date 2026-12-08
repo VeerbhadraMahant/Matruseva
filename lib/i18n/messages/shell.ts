@@ -80,6 +80,15 @@ export const shell = defineArea({
     "shell.offlinePage.title": "You're offline",
     "shell.offlinePage.body":
       "MatruSetu needs a connection to load this page. Reconnect and try again — anything you already had open stays cached.",
+    "shell.localAi.label": "Local AI:",
+    "shell.localAi.checking": "checking",
+    "shell.localAi.ollamaOnline": "Ollama online",
+    "shell.localAi.llmReady": "LLM ready",
+    "shell.localAi.llmMissing": "LLM missing",
+    "shell.localAi.ocrReady": "OCR ready",
+    "shell.localAi.ocrMissing": "OCR missing",
+    "shell.localAi.offline": "offline — manual entry / local browser OCR",
+    "shell.localAi.retry": "Retry check",
   },
   hi: {
     "shell.meta.description": "OB-GYN क्लिनिक के लिए गर्भावस्था ट्रैकिंग और OPD डिजिटलीकरण में सहायक ऐप।",
@@ -158,6 +167,15 @@ export const shell = defineArea({
     "shell.offlinePage.title": "आप ऑफ़लाइन हैं",
     "shell.offlinePage.body":
       "यह पेज लोड करने के लिए MatruSetu को इंटरनेट चाहिए। दोबारा जुड़कर फिर से प्रयास करें — जो पेज पहले से खुले थे, वे सुरक्षित रहेंगे।",
+    "shell.localAi.label": "लोकल AI:",
+    "shell.localAi.checking": "जाँच हो रही है",
+    "shell.localAi.ollamaOnline": "Ollama ऑनलाइन",
+    "shell.localAi.llmReady": "LLM तैयार",
+    "shell.localAi.llmMissing": "LLM उपलब्ध नहीं",
+    "shell.localAi.ocrReady": "OCR तैयार",
+    "shell.localAi.ocrMissing": "OCR उपलब्ध नहीं",
+    "shell.localAi.offline": "ऑफ़लाइन — हाथ से दर्ज करें / ब्राउज़र का लोकल OCR",
+    "shell.localAi.retry": "जाँच फिर से करें",
   },
   mr: {
     "shell.meta.description": "OB-GYN क्लिनिकसाठी गर्भावस्था ट्रॅकिंग आणि OPD डिजिटायझेशनसाठी सहाय्यक अ‍ॅप.",
@@ -236,6 +254,15 @@ export const shell = defineArea({
     "shell.offlinePage.title": "तुम्ही ऑफलाइन आहात",
     "shell.offlinePage.body":
       "हे पेज लोड करण्यासाठी MatruSetu ला इंटरनेट लागते. पुन्हा जोडून प्रयत्न करा — आधीपासून उघडलेली पेजेस सुरक्षित राहतील.",
+    "shell.localAi.label": "लोकल AI:",
+    "shell.localAi.checking": "तपासत आहे",
+    "shell.localAi.ollamaOnline": "Ollama ऑनलाइन",
+    "shell.localAi.llmReady": "LLM तयार",
+    "shell.localAi.llmMissing": "LLM उपलब्ध नाही",
+    "shell.localAi.ocrReady": "OCR तयार",
+    "shell.localAi.ocrMissing": "OCR उपलब्ध नाही",
+    "shell.localAi.offline": "ऑफलाइन — हाताने नोंदवा / ब्राउझरमधील लोकल OCR",
+    "shell.localAi.retry": "तपासणी पुन्हा करा",
   },
 });
 

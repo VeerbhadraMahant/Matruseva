@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useT } from "@/lib/i18n/provider";
 
 interface LocalStatus {
   online: boolean;
@@ -19,6 +20,7 @@ async function fetchLocalStatus(): Promise<LocalStatus> {
 }
 
 export function LocalAiStatus() {
+  const t = useT();
   const [status, setStatus] = useState<LocalStatus | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -31,13 +33,13 @@ export function LocalAiStatus() {
 
   return (
     <div className="print:hidden px-4 py-1 text-xs text-[var(--color-charcoal)]" role="status">
-      Local AI: {status === null ? "checking" : status.online
-        ? ["Ollama online", status.llm ? "LLM ready" : "LLM missing", status.ocr ? "OCR ready" : "OCR missing"].join(" · ")
-        : "offline — manual entry / local browser OCR"}{" "}
+      {t("shell.localAi.label")} {status === null ? t("shell.localAi.checking") : status.online
+        ? [t("shell.localAi.ollamaOnline"), t(status.llm ? "shell.localAi.llmReady" : "shell.localAi.llmMissing"), t(status.ocr ? "shell.localAi.ocrReady" : "shell.localAi.ocrMissing")].join(" · ")
+        : t("shell.localAi.offline")}{" "}
       <button type="button" className="underline" onClick={() => {
         setStatus(null);
         setAttempt((previous) => previous + 1);
-      }}>Retry check</button>
+      }}>{t("shell.localAi.retry")}</button>
     </div>
   );
 }

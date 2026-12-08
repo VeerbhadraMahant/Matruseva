@@ -135,6 +135,7 @@ export const calls = defineArea({
     "calls.error.badOutcome": "Invalid contact outcome selected",
     "calls.error.batchInvalid": "Invalid batch contact input",
     "calls.error.patientNotFound": "Patient not found",
+    "calls.whatsapp.clinicUnavailable": "We could not reach the clinic system right now. Please call your clinic directly.",
   },
   hi: {
     "calls.title": "कॉल सूची",
@@ -268,6 +269,7 @@ export const calls = defineArea({
     "calls.error.badOutcome": "चुना गया संपर्क परिणाम अमान्य है",
     "calls.error.batchInvalid": "सामूहिक संपर्क की जानकारी अमान्य है",
     "calls.error.patientNotFound": "मरीज़ नहीं मिली",
+    "calls.whatsapp.clinicUnavailable": "हम अभी क्लिनिक की प्रणाली तक नहीं पहुँच पा रहे हैं। कृपया अपने क्लिनिक को सीधे फ़ोन करें।",
   },
   mr: {
     "calls.title": "कॉल यादी",
@@ -401,6 +403,7 @@ export const calls = defineArea({
     "calls.error.badOutcome": "निवडलेला संपर्क निकाल अवैध आहे",
     "calls.error.batchInvalid": "सामूहिक संपर्काची माहिती अवैध आहे",
     "calls.error.patientNotFound": "रुग्ण सापडली नाही",
+    "calls.whatsapp.clinicUnavailable": "सध्या आम्ही क्लिनिकच्या प्रणालीपर्यंत पोहोचू शकत नाही. कृपया आपल्या क्लिनिकला थेट फोन करा.",
   },
 });
 

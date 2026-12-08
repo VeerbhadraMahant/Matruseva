@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getPatientObstetricData, DEMO_OBSTETRIC_RECORDS } from "./obstetricReportData";
 import { nutritionInput } from "./nutritionInput";
 import { clinicalReadUnavailable, CLINICAL_UNAVAILABLE } from "./clinicalRead";
+import { translate } from "./i18n/translate";
 import { generateCounseling, COUNSELING_LANGUAGES } from "./voiceCounselor";
 import { obstetricQuestionnaireSchema, questionnaireToObstetricReport } from "./obstetricQuestionnaire";
 
@@ -49,5 +50,6 @@ describe("P0 clinical safety", () => {
     for (const risk of [null, undefined, "normal", "low", "", {}]) expect(clinicalReadUnavailable([{ error: null }], risk)).toBe(true);
     expect(clinicalReadUnavailable([{ error: null }], "on_track")).toBe(false);
     expect(CLINICAL_UNAVAILABLE).toContain("risk status unavailable");
+    expect(translate("en", "clinical.unavailable")).toBe(CLINICAL_UNAVAILABLE);
   });
 });
