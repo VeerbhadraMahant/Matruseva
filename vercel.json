@@ -1,4 +1,4 @@
 {
   "regions": ["bom1"],
-  "git": { "deploymentEnabled": { "market-review-*": false } }
+  "git": { "deploymentEnabled": { "main": false, "market-review-*": false } }
 }
