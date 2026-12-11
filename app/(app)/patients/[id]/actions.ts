@@ -10,10 +10,10 @@ import { getCurrentUser, isDemoActive } from "@/lib/auth";
 import { todayInClinicTimezone, toISODate } from "@/lib/today";
 import { normalizeVisitDate } from "@/lib/visitDate";
 import { formatDate, parseLocalDate } from "@/lib/format";
-import { closeDemoPregnancy, getDemoPatientDetail, markDemoCareEventDone, undoDemoCareEvent, recordDemoVisit, updateDemoPatient } from "@/lib/demo-data";
+import { closeDemoPregnancy, getDemoPatientDetail, getDemoStore, markDemoCareEventDone, undoDemoCareEvent, recordDemoVisit, updateDemoPatient } from "@/lib/demo-data";
 import { isDuplicateRequest } from "@/lib/idempotency";
 import { BIRTH_VACCINES, buildPostnatalVisits, gestationalWeeksAtBirth, newbornInputSchema } from "@/lib/postnatal";
-import { eddFromLmp } from "@/lib/pregnancy";
+import { eddFromLmp, invalidVisitDateFields, lmpField, lmpTooOld } from "@/lib/pregnancy";
 import { parseQuestionnaireForm } from "@/lib/obstetricQuestionnaire";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/messages";
@@ -127,11 +127,19 @@ export async function recordVisit(
     && !v.notes?.trim() && !v.nextVisitDate) {
     return { error: t("visits.error.empty") };
   }
+  const todayIso = toISODate(todayInClinicTimezone());
+  if (invalidVisitDateFields({ visitDate: v.visitDate, nextVisitDate: v.nextVisitDate }, todayIso).length > 0) {
+    return { error: t("visits.error.invalidDate") };
+  }
   const clientRequestId = v.clientRequestId || undefined;
 
   const cookieStore = await cookies();
   const isDemo = isDemoActive(cookieStore);
   if (isDemo) {
+    const demoPatient = getDemoStore().patients.find((p) => p.id === patientId);
+    if (!demoPatient || ["delivered", "closed"].includes(demoPatient.status ?? "")) {
+      return { error: t("patientDetail.error.alreadyClosed") };
+    }
     recordDemoVisit(patientId, {
       visitDate: v.visitDate || toISODate(todayInClinicTimezone()),
       bpSys: num(v.bpSys),
@@ -150,10 +158,17 @@ export async function recordVisit(
   try {
     const [supabase, me] = await Promise.all([createClient(), getCurrentUser()]);
 
+    const { data: patient } = await supabase.from("patients")
+      .select("status, pregnancy_status").eq("id", patientId).maybeSingle();
+    if (!patient) return { error: t("patientDetail.error.patientNotFound") };
+    if (["delivered", "closed"].includes(patient.status) || ["delivered", "closed"].includes(patient.pregnancy_status ?? "")) {
+      return { error: t("patientDetail.error.alreadyClosed") };
+    }
+
     const { error } = await supabase.from("visits").insert({
       patient_id: patientId,
       clinic_id: me.clinicId,
-      visit_date: v.visitDate || toISODate(todayInClinicTimezone()),
+      visit_date: v.visitDate || todayIso,
       bp_sys: num(v.bpSys),
       bp_dia: num(v.bpDia),
       weight: num(v.weight),
@@ -335,7 +350,6 @@ const updatePatientSchema = z.object({
     .string()
     .optional()
     .transform((v) => v === "on" || v === "true"),
-  lmp: z.iso.date(),
   edd: z.iso.date().optional().or(z.literal("")),
   eddSource: z.enum(["lmp", "scan", "manual"]).default("lmp"),
 });
@@ -347,17 +361,12 @@ export async function updatePatient(
 ): Promise<ActionResult> {
   const { t } = await getT();
   const raw = Object.fromEntries(formData.entries());
-  const parsed = updatePatientSchema.safeParse(raw);
+  const parsed = updatePatientSchema.extend({ lmp: lmpField(t, undefined, true) }).safeParse(raw);
   if (!parsed.success) {
-    const field = parsed.error.issues[0]?.path[0];
+    const issue = parsed.error.issues[0];
+    if (issue?.path[0] === "lmp") return { error: issue.message };
     return {
-      error: t(
-        field === "name"
-          ? "patientDetail.error.nameRequired"
-          : field === "lmp"
-            ? "patientDetail.error.lmpInvalid"
-            : "patientDetail.error.invalidInput",
-      ),
+      error: t(issue?.path[0] === "name" ? "patientDetail.error.nameRequired" : "patientDetail.error.invalidInput"),
     };
   }
   const input = parsed.data;
@@ -393,12 +402,16 @@ export async function updatePatient(
     return { error: null };
   }
 
+  // The version the editor loaded; the only client value trusted for the optimistic lock.
+  const expectedUpdatedAt = typeof raw.expectedUpdatedAt === "string" ? raw.expectedUpdatedAt : "";
+  if (!expectedUpdatedAt) return { error: t("patientDetail.error.invalidInput") };
+
   const [supabase, me] = await Promise.all([createClient(), getCurrentUser()]);
 
   // Fetch current patient record to check if LMP or Rh changed
   const { data: currentPatient, error: fetchErr } = await supabase
     .from("patients")
-    .select("updated_at")
+    .select("lmp")
     .eq("id", patientId)
     .eq("clinic_id", me.clinicId)
     .single();
@@ -415,11 +428,14 @@ export async function updatePatient(
     finalEdd = toISODate(eddFromLmp(lmpDate));
   }
 
+  // An old LMP is only a problem when it is being set, not when a closed mother's other fields are edited.
+  if (input.lmp !== currentPatient.lmp && lmpTooOld(input.lmp)) return { error: t("patients.new.lmpTooOld") };
+
   // Dating changes and care-event regeneration are a single database transaction.
   // The optimistic version prevents a stale patient edit replacing a concurrent correction.
   const { error: updateErr } = await supabase.rpc("update_patient_and_schedule", {
     p_patient_id: patientId,
-    p_expected_updated_at: currentPatient.updated_at,
+    p_expected_updated_at: expectedUpdatedAt,
     p_changes: {
       name: input.name,
       clinic_patient_no: input.clinicPatientNo || null,
@@ -437,7 +453,9 @@ export async function updatePatient(
       ...(questionnaire && { obstetric_questionnaire: questionnaire.data as unknown as Json }),
     } as unknown as Json,
   });
-  if (updateErr) return { error: updateErr.message };
+  if (updateErr) {
+    return { error: updateErr.code === "23505" ? t("patients.error.duplicateCardNo") : updateErr.message };
+  }
 
   revalidatePatientViews(patientId);
   return { error: null };

@@ -22,8 +22,13 @@ describe("getClaimsBounded", () => {
     expect(r).toEqual({ userId: undefined, failed: false });
   });
 
-  it("flags auth errors and throws as failed", async () => {
-    expect((await getClaimsBounded(client(async () => ({ data: null, error: new Error("x") })))).failed).toBe(true);
+  it("flags a real auth error as failed but not transient", async () => {
+    const r = await getClaimsBounded(client(async () => ({ data: null, error: new Error("x") })));
+    expect(r.failed).toBe(true);
+    expect(r.transient).toBeFalsy();
+  });
+
+  it("flags throws as failed", async () => {
     expect(
       (
         await getClaimsBounded(
@@ -43,6 +48,7 @@ describe("getClaimsBounded", () => {
     const start = Date.now();
     const r = await getClaimsBounded(client(() => new Promise(() => {})), 50);
     expect(r.failed).toBe(true);
+    expect(r.transient).toBe(true);
     expect(Date.now() - start).toBeLessThan(1000);
   });
 });

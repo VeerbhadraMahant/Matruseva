@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import dynamic from "next/dynamic";
 import { NotePencil } from "@phosphor-icons/react";
 import { buttonSecondary } from "@/components/ui";
+import { LazyModalButton } from "@/components/LazyModalButton";
 import { useT } from "@/lib/i18n/provider";
 import type { ObstetricQuestionnaireData } from "@/lib/obstetricQuestionnaire";
 
@@ -13,24 +13,16 @@ const EditPatientModal = dynamic(() => loadModal().then((m) => m.EditPatientModa
 
 export function EditPatientButton({ patient }: { patient: EditPatientData }) {
   const t = useT();
-  const [isOpen, setIsOpen] = useState(false);
-
   return (
-    <>
-      <button
-        type="button"
-        onMouseEnter={() => void loadModal()}
-        onFocus={() => void loadModal()}
-        onClick={() => setIsOpen(true)}
-        className={`${buttonSecondary} gap-1.5`}
-        title={t("patients.edit.buttonTitle")}
-      >
-        <NotePencil size={15} weight="bold" className="text-[var(--color-primary)]" aria-hidden />
-        <span>{t("patients.edit.button")}</span>
-      </button>
-
-      {isOpen && <EditPatientModal patient={patient} onClose={() => setIsOpen(false)} />}
-    </>
+    <LazyModalButton
+      preload={loadModal}
+      Modal={EditPatientModal}
+      modalProps={{ patient }}
+      icon={<NotePencil size={15} weight="bold" className="text-[var(--color-primary)]" aria-hidden />}
+      label={t("patients.edit.button")}
+      title={t("patients.edit.buttonTitle")}
+      className={`${buttonSecondary} gap-1.5`}
+    />
   );
 }
 export interface EditPatientData {
@@ -48,5 +40,7 @@ export interface EditPatientData {
   lmp: string | null;
   edd?: string | null;
   eddSource?: "lmp" | "scan" | "manual" | null;
+  /** Row version when the modal was loaded; the save is rejected if the patient changed since. */
+  updatedAt?: string;
   obstetricQuestionnaire?: ObstetricQuestionnaireData | null;
 }

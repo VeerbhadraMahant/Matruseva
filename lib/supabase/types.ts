@@ -508,6 +508,7 @@ export type Database = {
           para: number | null
           person_id: string
           phone: string | null
+          phone_digits: string | null
           pregnancy_status: string
           rh_negative: boolean
           risk_flags: string[]

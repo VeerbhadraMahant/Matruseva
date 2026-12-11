@@ -1,6 +1,5 @@
 import type { Translator } from "@/lib/i18n/translate-client";
 import type { MessageKey } from "@/lib/i18n/messages";
-import type { Trimester } from "@/lib/pregnancy";
 
 /**
  * Display helpers for clinical vocabulary shared across screens. All take the
@@ -93,8 +92,4 @@ const DOC_KEYS: Record<string, MessageKey> = {
 export function documentTypeLabel(type: string, t: Translator): string {
   const key = DOC_KEYS[type];
   return key ? t(key) : type;
-}
-
-export function trimesterLabel(tri: Trimester, t: Translator): string {
-  return t(`clinical.trimester.long${tri}` as MessageKey);
 }

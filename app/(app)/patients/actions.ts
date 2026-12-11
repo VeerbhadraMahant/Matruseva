@@ -9,16 +9,16 @@ import { getCurrentUser, isDemoActive } from "@/lib/auth";
 import { generateSchedule, type ScheduleTemplateItem } from "@/lib/schedule";
 import { todayInClinicTimezone, toISODate } from "@/lib/today";
 import { normalizeIndianPhone } from "@/lib/whatsapp";
-import { eddFromLmp } from "@/lib/pregnancy";
+import { eddFromLmp, lmpField } from "@/lib/pregnancy";
 import { addDemoPatient, getDemoStore } from "@/lib/demo-data";
 import type { CareEventKind } from "@/lib/supabase/enums";
 import { parseQuestionnaireForm } from "@/lib/obstetricQuestionnaire";
 import { getT } from "@/lib/i18n/server";
 import type { Translator } from "@/lib/i18n/translate-client";
 
-export interface ActionResult {
-  error: string | null;
-}
+import type { ActionResult } from "@/app/(app)/patients/[id]/actions";
+
+export type { ActionResult };
 
 function makePatientSchema(t: Translator) {
   return z.object({
@@ -46,10 +46,7 @@ function makePatientSchema(t: Translator) {
     .string()
     .optional()
     .transform((v) => v === "on" || v === "true"),
-  lmp: z.iso.date(t("patients.error.lmpInvalid")).refine((val) => {
-    const today = toISODate(todayInClinicTimezone());
-    return val <= today;
-  }, { message: t("patients.error.lmpFuture") }),
+  lmp: lmpField(t),
   });
 }
 
@@ -168,6 +165,7 @@ export async function createPatient(_prev: ActionResult, formData: FormData): Pr
     );
 
     if (insertError || !patientId) {
+      if (insertError?.code === "23505") return { error: t("patients.error.duplicateCardNo") };
       return { error: insertError?.message ?? t("patients.error.createFailed") };
     }
 

@@ -8,7 +8,7 @@ const createWorker = vi.fn(async () => ({
 }));
 vi.mock("tesseract.js", () => ({ createWorker, OEM: { LSTM_ONLY: 1 } }));
 
-import { acquireOcrWorker, recognizeImage, releaseOcrWorker } from "./ocr";
+import { acquireOcrWorker, readDocument, releaseOcrWorker } from "./ocr";
 
 describe("shared OCR worker refcount", () => {
   beforeEach(() => {
@@ -19,7 +19,7 @@ describe("shared OCR worker refcount", () => {
   it("terminates only when the last user releases", async () => {
     acquireOcrWorker();
     acquireOcrWorker();
-    await recognizeImage(new Blob(["x"]));
+    await readDocument(new File(["x"], "a.jpg", { type: "image/jpeg" }), { stored: new Blob(["x"]), ocr: new Blob(["x"]) });
     await releaseOcrWorker();
     expect(terminate).not.toHaveBeenCalled();
     await releaseOcrWorker();

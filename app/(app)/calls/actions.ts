@@ -9,10 +9,7 @@ import { logDemoBatchContacts, logDemoContact } from "@/lib/demo-data";
 import { isDuplicateRequest } from "@/lib/idempotency";
 import { getT } from "@/lib/i18n/server";
 import type { ContactOutcome } from "@/lib/supabase/enums";
-
-export interface ActionResult {
-  error: string | null;
-}
+import type { ActionResult } from "@/app/(app)/patients/[id]/actions";
 
 export interface BatchContactResult {
   error: string | null;
@@ -259,35 +256,8 @@ export async function dispatchBotReminder(
     return { error: null, reminderText };
   }
 
-  try {
-    const [supabase, me] = await Promise.all([createClient(), getCurrentUser()]);
-    const { data: clinic } = await supabase.from("clinics").select("name").eq("id", me.clinicId).single();
-
-    const liveReminderText = buildAutomatedReminderMessage({
-      patientId,
-      patientName,
-      careEventName,
-      reason,
-      lang,
-      clinicName: clinic?.name || "MatruSetu Clinic",
-    });
-
-    const { error } = await supabase.from("contact_log").insert({
-      patient_id: patientId,
-      clinic_id: me.clinicId,
-      channel: "whatsapp",
-      outcome: "automated_reminder",
-      notes: `Automated Bot reminder sent (${lang.toUpperCase()}): "${liveReminderText.slice(0, 100)}..."`,
-      created_by: me.userId,
-    });
-
-    if (error) return { error: error.message };
-
-    revalidateContactViews(patientId);
-    return { error: null, reminderText: liveReminderText };
-  } catch (err: unknown) {
-    return { error: err instanceof Error ? err.message : t("calls.error.db") };
-  }
+  // The in-app simulator is demo-only; live reminders are not sent from here.
+  return { error: t("calls.error.db") };
 }
 
 export async function processBotReply(

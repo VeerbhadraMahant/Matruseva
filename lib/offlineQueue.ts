@@ -161,11 +161,6 @@ export function pendingEntries(entries: QueueEntry[]): QueueEntry[] {
   return fifo(entries.filter((e) => e.status === "pending"));
 }
 
-/** Entries whose backoff has elapsed. */
-export function dueEntries(entries: QueueEntry[], now: number): QueueEntry[] {
-  return pendingEntries(entries).filter((e) => e.nextAttemptAt <= now);
-}
-
 /** Earliest future retry time among pending entries, or null. */
 export function nextRetryAt(entries: QueueEntry[]): number | null {
   const times = pendingEntries(entries).map((e) => e.nextAttemptAt);

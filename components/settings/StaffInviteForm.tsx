@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState, useTransition } from "react";
 import { inviteStaff, type ActionResult } from "@/app/(app)/settings/actions";
 import { SubmitButton } from "@/components/SubmitButton";
 import { withSuccessToast } from "@/components/Toaster";
@@ -13,9 +13,22 @@ const labelClass = "mb-1 block text-xs font-medium text-[var(--color-charcoal)]"
 
 export function StaffInviteForm() {
   const t = useT();
-  const [state, formAction] = useActionState(withSuccessToast(inviteStaff, t("settings.invite.toast")), initialState);
+  const [state, formAction, isPending] = useActionState(withSuccessToast(inviteStaff, t("settings.invite.toast")), initialState);
+  const [, startSubmit] = useTransition();
+  // Remount the form after a successful invite to clear it; an error keeps what was typed.
+  const [seenState, setSeenState] = useState(state);
+  const [formKey, setFormKey] = useState(0);
+  if (state !== seenState) {
+    setSeenState(state);
+    if (state.error === null) setFormKey((k) => k + 1);
+  }
+  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    startSubmit(() => formAction(fd));
+  };
   return (
-      <form action={formAction} className="grid gap-3 sm:grid-cols-3">
+      <form key={formKey} onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-3">
         <div>
           <label htmlFor="fullName" className={labelClass}>
             {t("settings.invite.name")}
@@ -29,7 +42,7 @@ export function StaffInviteForm() {
           <input id="email" name="email" type="email" className={inputClass} required />
         </div>
         <div className="flex items-end">
-          <SubmitButton>{t("settings.invite.add")}</SubmitButton>
+          <SubmitButton pending={isPending}>{t("settings.invite.add")}</SubmitButton>
         </div>
         {state.error && <p role="alert" className="sm:col-span-3 text-sm text-[var(--color-overdue)]">{state.error}</p>}
       </form>

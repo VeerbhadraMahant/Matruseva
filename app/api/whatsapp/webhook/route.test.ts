@@ -75,4 +75,21 @@ describe("whatsapp webhook", () => {
     expect((await POST(post(body, sign(body, "s")))).status).toBe(200);
     expect(handle).toHaveBeenCalledTimes(1);
   });
+
+  it("POST passes the same deterministic UUID for a redelivered message id", async () => {
+    vi.stubEnv("WHATSAPP_APP_SECRET", "s");
+    const withId = (id: string) =>
+      JSON.stringify({
+        object: "whatsapp_business_account",
+        entry: [{ changes: [{ value: { messages: [{ id, type: "text", from: "919999999999", text: { body: "1" } }] } }] }],
+      });
+    for (const id of ["wamid.A", "wamid.A", "wamid.B"]) {
+      const b = withId(id);
+      await POST(post(b, sign(b, "s")));
+    }
+    const ids = handle.mock.calls.map((c) => (c as unknown as [{ clientRequestId: string }])[0].clientRequestId);
+    expect(ids[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(ids[0]).toBe(ids[1]);
+    expect(ids[0]).not.toBe(ids[2]);
+  });
 });

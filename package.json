@@ -5,7 +5,7 @@
   "scripts": {
     "predev": "npm run counselling:assets",
     "dev": "next dev",
-    "prebuild": "npm run counselling:assets",
+    "prebuild": "npm run ocr:assets && npm run counselling:assets",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
@@ -45,9 +45,9 @@
   },
   "overrides": {
     "browserslist": "^4.29.1",
-    "minimatch": "^11.0.4",
+    "minimatch": "^11.0.11",
     "zod": "$zod",
-    "glob": "^14.0.3"
+    "glob": "^14.0.8"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { FlagSeverity } from "@/lib/clinical";
 
 export type Tone = "critical" | "warning" | "ok" | "info" | "neutral";
@@ -103,33 +102,6 @@ export const th =
   "sticky top-0 z-[1] border-y border-[var(--color-border)] bg-[var(--color-surface-1)] px-4 py-2.5 text-left text-[12px] font-medium text-[var(--color-charcoal)]";
 export const td = "border-b border-[var(--color-border)]/70 px-4 py-3 align-middle";
 
-export function Stat({
-  label,
-  value,
-  href,
-  tone = "neutral",
-  sub,
-}: {
-  label: string;
-  value: number;
-  href: string;
-  tone?: Tone;
-  sub?: string;
-}) {
-  return (
-    <Link
-      href={href}
-      className={`group block px-4 py-4 transition-[transform,box-shadow] duration-200 hover:shadow-[0_16px_36px_-18px_rgb(62_42_92/0.35)] motion-safe:hover:-translate-y-0.5 ${card}`}
-    >
-      <p className="flex items-center gap-2 text-[12px] font-medium text-[var(--color-charcoal)]">
-        <span aria-hidden className={`h-2 w-2 rounded-full ${TONE_DOT[tone]}`} />
-        {label}
-      </p>
-      <p className="num mt-1.5 text-[28px] font-semibold leading-8">{value}</p>
-      {sub && <p className="mt-0.5 text-[12px] text-[var(--color-charcoal)]">{sub}</p>}
-    </Link>
-  );
-}
 
 /** Pill filter chip (use with aria-pressed or role="tab" + aria-selected). */
 export function chipClass(active: boolean): string {

@@ -124,7 +124,7 @@ export function questionnaireToObstetricReport(
   const stillbirths = q.pastPregnancyLoss === "stillbirth" ? 1 : q.pastPregnancyLoss === "0" ? 0 : null;
 
   const derivedRiskFlags: string[] = [];
-  if (q.previousDeliveryMode === "LSCS") derivedRiskFlags.push("Previous LSCS (Scar Monitoring)");
+  if (q.previousDeliveryMode === "LSCS" || q.previousCaesareans === "1" || q.previousCaesareans === "2+") derivedRiskFlags.push("Previous LSCS (Scar Monitoring)");
   if (hasPreeclampsia) derivedRiskFlags.push("Prior Preeclampsia / Toxemia");
   if (hasGDM) derivedRiskFlags.push("Prior Gestational Diabetes (GDM)");
   if (hasPPH) derivedRiskFlags.push("Prior Postpartum Hemorrhage (PPH Alert)");

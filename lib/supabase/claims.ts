@@ -12,18 +12,20 @@ type ClaimsClient = {
  * with exponential backoff (~25s) when Supabase is down/unreachable, which would
  * stall every request; here that becomes "signed out" after `ms`.
  * `failed` means a session cookie existed but could not be verified/refreshed.
+ * `transient` (timeout or network throw) is a subset of `failed`: the cookie may
+ * still be valid, so callers must not discard it.
  */
 export async function getClaimsBounded(
   supabase: ClaimsClient,
   ms = CLAIMS_TIMEOUT_MS
-): Promise<{ userId?: string; email?: string; failed: boolean }> {
+): Promise<{ userId?: string; email?: string; failed: boolean; transient?: boolean }> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<"timeout">((resolve) => {
     timer = setTimeout(() => resolve("timeout"), ms);
   });
   try {
     const result = await Promise.race([supabase.auth.getClaims(), timeout]);
-    if (result === "timeout") return { failed: true };
+    if (result === "timeout") return { failed: true, transient: true };
     const claims = result.data?.claims;
     return {
       userId: result.error ? undefined : claims?.sub,
@@ -31,7 +33,7 @@ export async function getClaimsBounded(
       failed: !!result.error,
     };
   } catch {
-    return { failed: true };
+    return { failed: true, transient: true };
   } finally {
     clearTimeout(timer);
   }

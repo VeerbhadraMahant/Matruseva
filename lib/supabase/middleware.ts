@@ -80,17 +80,18 @@ export async function updateSession(request: NextRequest) {
   // the Auth server when the token needs refreshing — getUser() would add a
   // network round trip to every single request, including prefetches.
   // Bounded: a failed refresh (e.g. Supabase unreachable) counts as signed out.
-  const { userId: user, failed } = await getClaimsBounded(supabase);
+  const { userId: user, failed, transient } = await getClaimsBounded(supabase);
 
   if (!user) {
-    const unavailable = failed && request.cookies.getAll().some(c => isSupabaseAuthCookie(c.name));
+    const unavailable = transient && request.cookies.getAll().some(c => isSupabaseAuthCookie(c.name));
     if (pathname.startsWith("/api/")) return NextResponse.json({ code: unavailable ? "auth_unavailable" : "unauthorized" }, { status: unavailable ? 503 : 401 });
     if (unavailable) return new NextResponse("Unable to verify the session. Retry.", { status: 503 });
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     const redirect = NextResponse.redirect(url);
-    // Drop the stale session cookies so the next request doesn't retry the slow refresh.
-    if (failed) {
+    // Drop the cookies only on a real auth error. After a timeout/network failure the
+    // session may be fine, so keep it: the next request retries instead of logging staff out.
+    if (failed && !transient) {
       for (const { name } of request.cookies.getAll()) {
         if (isSupabaseAuthCookie(name)) redirect.cookies.delete(name);
       }

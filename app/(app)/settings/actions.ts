@@ -9,9 +9,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getT } from "@/lib/i18n/server";
 import { setDemoDoctorProfile } from "@/lib/demo-data";
 
-export interface ActionResult {
-  error: string | null;
-}
+import type { ActionResult } from "@/app/(app)/patients/[id]/actions";
+
+export type { ActionResult };
 
 /** Doctor-only guard for live clinic settings. */
 async function requireDoctor(t: Awaited<ReturnType<typeof getT>>["t"]): Promise<
@@ -314,7 +314,7 @@ export async function applyStandardFogsiSchedule(): Promise<ActionResult> {
   for (const std of FOGSI_MOHFW_SCHEDULE_ITEMS) {
     const existing = items.find((it) => it.code === std.code);
     if (existing) {
-      await supabase
+      const { error: itemErr } = await supabase
         .from("schedule_template_items")
         .update({
           window_start_week: std.windowStartWeek,
@@ -322,6 +322,7 @@ export async function applyStandardFogsiSchedule(): Promise<ActionResult> {
           is_critical: std.isCritical,
         })
         .eq("id", existing.id);
+      if (itemErr) return { error: itemErr.message };
     }
   }
 
