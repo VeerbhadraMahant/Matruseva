@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useSpeechPlayback } from "@/components/useSpeechPlayback";
 import { useT } from "@/lib/i18n/provider";
 import Link from "next/link";
 import {
@@ -22,6 +21,7 @@ import {
   type CounselingLanguage,
   type CounselingPatientData,
 } from "@/lib/voiceCounselor";
+import { useCounsellingSpeech } from "@/components/useCounsellingSpeech";
 
 /**
  * Mother-facing chrome. The page is read by the mother (often on the public
@@ -39,6 +39,7 @@ const CHROME: Record<
     speaking: string;
     paused: string;
     idle: string;
+    loading: string;
     speed: string;
     slow: string;
     normal: string;
@@ -56,13 +57,14 @@ const CHROME: Record<
     speaking: "आवाज़ में संदेश चल रहा है…",
     paused: "रोका गया है",
     idle: "▶️ यहाँ दबाकर आवाज़ में सुनिए",
+    loading: "परामर्श ऑडियो तैयार हो रहा है…",
     speed: "गति:",
     slow: "धीमी (0.8x)",
     normal: "सामान्य (1.0x)",
     summary: "परामर्श विवरण",
     emergencyLead: "कोई भी परेशानी होने पर तुरंत अस्पताल या आशा दीदी से संपर्क करें:",
     ambulance: "आपातकालीन एम्बुलेंस (108) को कॉल करें",
-    ttsUnsupported: "इस फ़ोन के ब्राउज़र में आवाज़ सुनाने की सुविधा उपलब्ध नहीं है।",
+    ttsUnsupported: "ऑडियो नहीं चल सका। फिर कोशिश करें या नीचे दिया गया पाठ पढ़ें।",
   },
   mr: {
     week: "आठवडा {n}",
@@ -72,13 +74,14 @@ const CHROME: Record<
     speaking: "संदेश आवाजात ऐकवला जात आहे…",
     paused: "थांबवले आहे",
     idle: "▶️ आवाजात ऐकण्यासाठी येथे दाबा",
+    loading: "समुपदेशनाचा आवाज तयार होत आहे…",
     speed: "गती:",
     slow: "हळू (0.8x)",
     normal: "सामान्य (1.0x)",
     summary: "समुपदेशनाचा तपशील",
     emergencyLead: "कोणताही त्रास झाल्यास त्वरित रुग्णालयात किंवा आशा ताईंशी संपर्क साधा:",
     ambulance: "आपत्कालीन रुग्णवाहिका (108) ला कॉल करा",
-    ttsUnsupported: "या फोनच्या ब्राउझरमध्ये आवाज ऐकवण्याची सुविधा उपलब्ध नाही.",
+    ttsUnsupported: "ऑडिओ वाजला नाही. पुन्हा प्रयत्न करा किंवा खालील मजकूर वाचा.",
   },
   gu: {
     week: "અઠવાડિયું {n}",
@@ -88,13 +91,14 @@ const CHROME: Record<
     speaking: "સંદેશ અવાજમાં ચાલી રહ્યો છે…",
     paused: "અટકાવ્યું છે",
     idle: "▶️ અવાજમાં સાંભળવા અહીં દબાવો",
+    loading: "પરામર્શનો ઑડિયો તૈયાર થઈ રહ્યો છે…",
     speed: "ઝડપ:",
     slow: "ધીમી (0.8x)",
     normal: "સામાન્ય (1.0x)",
     summary: "પરામર્શની વિગત",
     emergencyLead: "કોઈપણ તકલીફ થાય તો તરત હોસ્પિટલ અથવા આશા દીદીનો સંપર્ક કરો:",
     ambulance: "ઇમરજન્સી એમ્બ્યુલન્સ (108) ને કૉલ કરો",
-    ttsUnsupported: "આ ફોનના બ્રાઉઝરમાં અવાજ સંભળાવવાની સુવિધા ઉપલબ્ધ નથી.",
+    ttsUnsupported: "ઑડિયો ચલાવી શકાયો નથી. ફરી પ્રયત્ન કરો અથવા નીચેનું લખાણ વાંચો.",
   },
   en: {
     week: "Week {n}",
@@ -104,13 +108,14 @@ const CHROME: Record<
     speaking: "Playing the message…",
     paused: "Paused",
     idle: "▶️ Tap here to listen",
+    loading: "Preparing counselling audio…",
     speed: "Speed:",
     slow: "Slow (0.8x)",
     normal: "Normal (1.0x)",
     summary: "Counselling summary",
     emergencyLead: "If you have any problem, contact the hospital or your ASHA worker right away:",
     ambulance: "Call emergency ambulance (108)",
-    ttsUnsupported: "Text-to-speech is not supported in this browser.",
+    ttsUnsupported: "Audio couldn’t play. Try again or read the text below.",
   },
 };
 
@@ -129,24 +134,14 @@ export function MotherAudioPlayer({
   const t = useT();
   const [lang, setLang] = useState<CounselingLanguage>(initialLang);
   const [speechRate, setSpeechRate] = useState(0.9);
-
   const counseling = generateCounseling(patientData, lang);
   const ui = CHROME[lang];
-
-  const estimatedDuration = Math.max(
-    20,
-    Math.round(counseling.speechText.split(/\s+/).length / (2.2 * speechRate))
-  );
-
-  const { isPlaying, isPaused, currentTime, togglePlay, stop: stopSpeech } = useSpeechPlayback({
-    text: counseling.speechText,
-    lang,
-    rate: speechRate,
-    estimatedDuration,
-    unsupportedMessage: ui.ttsUnsupported,
-    noVoiceMessage: t("patientDetail.counselor.ttsNoVoice"),
-  });
-
+  const {
+    status: speechStatus, toggle: handlePlayPause, stop: stopSpeech,
+    duration: estimatedDuration, currentTime,
+  } = useCounsellingSpeech(patientData.patientId, counseling.speechText, lang, speechRate);
+  const isPlaying = speechStatus === "playing" || speechStatus === "paused";
+  const isPaused = speechStatus === "paused";
 
   const formatTimer = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -188,7 +183,7 @@ export function MotherAudioPlayer({
             {patientData.patientName}
           </h1>
           <p className="mt-1 text-xs text-[var(--color-charcoal)] font-medium">
-            {ui.week.replace("{n}", String(patientData.gaWeeks ?? 24))} · {patientData.clinicName || ui.defaultClinic}
+            {patientData.gaWeeks != null && <>{ui.week.replace("{n}", String(patientData.gaWeeks))} · </>}{patientData.clinicName || ui.defaultClinic}
           </p>
 
           {/* Language Selector Buttons */}
@@ -197,6 +192,7 @@ export function MotherAudioPlayer({
               <button
                 key={l.code}
                 type="button"
+                aria-pressed={lang === l.code}
                 onClick={() => {
                   stopSpeech();
                   setLang(l.code);
@@ -218,7 +214,8 @@ export function MotherAudioPlayer({
           <div className="flex justify-center items-center">
             <button
               type="button"
-              onClick={togglePlay}
+              onClick={handlePlayPause}
+              disabled={speechStatus === "loading"}
               className={`flex h-20 w-20 items-center justify-center rounded-full text-white shadow-xl transition-transform active:scale-90 cursor-pointer ${
                 isPlaying && !isPaused
                   ? "bg-amber-600 hover:bg-amber-700"
@@ -236,8 +233,8 @@ export function MotherAudioPlayer({
           </div>
 
           <div>
-            <h2 className="text-base font-bold text-[var(--color-foreground)]">
-              {isPlaying && !isPaused
+            <h2 role="status" className="text-base font-bold text-[var(--color-foreground)]">
+              {speechStatus === "loading" ? ui.loading : isPlaying && !isPaused
                 ? ui.speaking
                 : isPaused
                 ? ui.paused
@@ -246,6 +243,7 @@ export function MotherAudioPlayer({
             <p className="text-xs text-[var(--color-charcoal)] font-mono mt-0.5">
               {formatTimer(currentTime)} / {formatTimer(estimatedDuration)}
             </p>
+            {speechStatus === "error" && <p role="alert" className="text-xs text-[var(--color-charcoal)]">{ui.ttsUnsupported}</p>}
           </div>
 
           {/* Soundwave Bars */}
@@ -283,8 +281,8 @@ export function MotherAudioPlayer({
                 key={s.rate}
                 type="button"
                 onClick={() => {
+                  stopSpeech();
                   setSpeechRate(s.rate);
-                  if (isPlaying) stopSpeech();
                 }}
                 className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
                   speechRate === s.rate

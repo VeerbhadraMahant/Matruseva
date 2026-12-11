@@ -3,18 +3,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Microphone, Stop, CheckCircle, Sparkle, X, ArrowRight, WarningCircle, CircleNotch } from "@phosphor-icons/react";
 import { parseVoiceToVitals, inRange, validBp, VITAL_RANGES, type ParsedVitals } from "@/lib/voiceScribe";
+import { transcribeOnDevice } from "@/lib/deviceVitalsSpeech";
+import type { SttLang } from "@/lib/localSpeech";
 import { buttonPrimary, buttonSecondary } from "@/components/ui";
 import { useT } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
 
-type Lang = "hi-IN" | "en-IN" | "mr-IN";
-type Status = "idle" | "recording" | "transcribing";
+type Status = "idle" | "checking" | "recording" | "preparing" | "transcribing";
 type RowKey = "bp" | "weight" | "hb" | "fhr" | "fundalHeight" | "symptoms";
 type Vals = { bpSys: string; bpDia: string; weight: string; hb: string; fhr: string; fundalHeight: string };
 
 const MAX_SECONDS = 25; // Bounded local speech clips
 const MIN_SECONDS = 1;
 const UPLOAD_TIMEOUT_MS = 35_000;
+const DEVICE_TIMEOUT_MS = 180_000;
+const INDIC_DEVICE_TIMEOUT_MS = 300_000;
 // Chrome/Firefox/Android record webm or ogg, Safari/iOS records mp4; local speech server must accept the selected container.
 const MIME_CANDIDATES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
 const EMPTY: Vals = { bpSys: "", bpDia: "", weight: "", hb: "", fhr: "", fundalHeight: "" };
@@ -37,7 +40,7 @@ export function VoiceScribeModalContent({
 }) {
   const t = useT();
   const [status, setStatus] = useState<Status>("idle");
-  const [lang, setLang] = useState<Lang>("hi-IN");
+  const [lang, setLang] = useState<SttLang>("hi-IN");
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState<MessageKey | null>(null);
   const [transcript, setTranscript] = useState("");
@@ -46,6 +49,7 @@ export function VoiceScribeModalContent({
   const [symptoms, setSymptoms] = useState<string[]>([]);
   const [rejected, setRejected] = useState<string[]>([]);
   const [verified, setVerified] = useState<Partial<Record<RowKey, boolean>>>({});
+  const [reviewEach, setReviewEach] = useState(false);
 
   const alive = useRef(true);
   const recorder = useRef<MediaRecorder | null>(null);
@@ -54,6 +58,8 @@ export function VoiceScribeModalContent({
   const raf = useRef(0);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const abort = useRef<AbortController | null>(null);
+  const deviceWorker = useRef<Worker | null>(null);
+  const requestingMic = useRef(false);
   const meter = useRef<HTMLDivElement>(null);
 
   /** Stops the clock, level meter and microphone. Safe to call repeatedly. */
@@ -72,6 +78,8 @@ export function VoiceScribeModalContent({
     return () => {
       alive.current = false;
       abort.current?.abort();
+      deviceWorker.current?.terminate();
+      deviceWorker.current = null;
       const rec = recorder.current;
       if (rec && rec.state !== "inactive") {
         rec.onstop = null;
@@ -95,7 +103,13 @@ export function VoiceScribeModalContent({
     setVerified({});
   };
 
-  const submit = async (blob: Blob, secs: number) => {
+  const resetDictation = () => {
+    applyTranscript("");
+    setReviewEach(false);
+    setError(null);
+  };
+
+  const submit = async (blob: Blob, secs: number, localServer: boolean) => {
     if (secs < MIN_SECONDS || blob.size < 1500) {
       setError("visits.scribe.errTooShort");
       setStatus("idle");
@@ -103,22 +117,38 @@ export function VoiceScribeModalContent({
     }
     const ctl = new AbortController();
     abort.current = ctl;
-    const timeout = setTimeout(() => ctl.abort(), UPLOAD_TIMEOUT_MS);
+    const individualReview = !localServer && lang !== "en-IN";
+    const deviceTimeout = individualReview ? INDIC_DEVICE_TIMEOUT_MS : DEVICE_TIMEOUT_MS;
+    const timeout = setTimeout(() => ctl.abort(), localServer ? UPLOAD_TIMEOUT_MS : deviceTimeout);
     try {
-      const fd = new FormData();
-      fd.append("audio", blob, "clip");
-      fd.append("lang", lang);
-      const res = await fetch("/api/voice-vitals", { method: "POST", body: fd, signal: ctl.signal, redirect: "manual" });
+      let text: string | undefined;
+      if (localServer) {
+        const fd = new FormData();
+        fd.append("audio", blob, "clip");
+        fd.append("lang", lang);
+        const res = await fetch("/api/voice-vitals", { method: "POST", body: fd, signal: ctl.signal, redirect: "manual" });
+        if (!alive.current) return;
+        if ([401, 403].includes(res.status) || res.type === "opaqueredirect") return setError("visits.scribe.errSession");
+        const body = (await res.json().catch(() => null)) as { transcript?: string; code?: string } | null;
+        if (!res.ok || !body) return setError(ERROR_BY_CODE[body?.code ?? ""] ?? "visits.scribe.errFailed");
+        text = body.transcript;
+      } else {
+        const loadWorker = () => deviceWorker.current ??= new Worker(new URL("../lib/deviceVitalsSpeech.worker.ts", import.meta.url), { type: "module" });
+        text = await transcribeOnDevice(loadWorker, blob, lang, ctl.signal, setStatus);
+      }
       if (!alive.current) return;
-      if (res.type === "opaqueredirect") return setError("visits.scribe.errSession");
-      const body = (await res.json().catch(() => null)) as { transcript?: string; code?: string } | null;
-      if (!res.ok || !body) return setError(ERROR_BY_CODE[body?.code ?? ""] ?? "visits.scribe.errFailed");
-      if (!body.transcript) return setError("visits.scribe.errNoSpeech");
-      applyTranscript(body.transcript);
+      if (!text?.trim()) return setError("visits.scribe.errNoSpeech");
+      setReviewEach(individualReview);
+      applyTranscript(text);
     } catch {
-      if (alive.current) setError("visits.scribe.errNetwork");
+      if (!localServer) {
+        deviceWorker.current?.terminate();
+        deviceWorker.current = null;
+      }
+      if (alive.current) setError(localServer ? "visits.scribe.errNetwork" : "visits.scribe.errDevice");
     } finally {
       clearTimeout(timeout);
+      abort.current = null;
       if (alive.current) setStatus("idle");
     }
   };
@@ -131,15 +161,42 @@ export function VoiceScribeModalContent({
   };
 
   const startRecording = async () => {
-    setError(null);
+    if (requestingMic.current) return;
+    resetDictation();
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return setError("visits.scribe.errUnsupported");
 
+    setStatus("checking");
+    const ctl = new AbortController();
+    abort.current = ctl;
+    const timeout = setTimeout(() => ctl.abort(), 10_000);
+    requestingMic.current = true;
     let media: MediaStream;
+    let localServer: boolean;
     try {
-      media = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch (e) {
-      const name = e instanceof DOMException ? e.name : "";
-      return setError(name === "NotAllowedError" || name === "SecurityError" ? "visits.scribe.errMicDenied" : name === "NotFoundError" ? "visits.scribe.errNoMic" : "visits.scribe.errMic");
+      const response = await fetch("/api/voice-vitals", { signal: ctl.signal, redirect: "manual", cache: "no-store" });
+      if (!alive.current) return;
+      if ([401, 403].includes(response.status) || response.type === "opaqueredirect") return setError("visits.scribe.errSession");
+      if (!response.ok) throw new Error("Speech configuration unavailable");
+      const config = (await response.json()) as { localServer?: boolean };
+      if (typeof config.localServer !== "boolean") throw new Error("Invalid speech configuration");
+      localServer = config.localServer;
+      clearTimeout(timeout);
+      if (!alive.current) return;
+      try {
+        media = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (e) {
+        const name = e instanceof DOMException ? e.name : "";
+        if (alive.current) setError(name === "NotAllowedError" || name === "SecurityError" ? "visits.scribe.errMicDenied" : name === "NotFoundError" ? "visits.scribe.errNoMic" : "visits.scribe.errMic");
+        return;
+      }
+    } catch {
+      if (alive.current) setError("visits.scribe.errSetup");
+      return;
+    } finally {
+      clearTimeout(timeout);
+      abort.current = null;
+      requestingMic.current = false;
+      if (alive.current) setStatus("idle");
     }
     if (!alive.current) return media.getTracks().forEach((tr) => tr.stop());
     stream.current = media;
@@ -159,7 +216,7 @@ export function VoiceScribeModalContent({
     rec.onstop = () => {
       release();
       const secs = (Date.now() - startedAt) / 1000;
-      void submit(new Blob(chunks, { type: rec.mimeType || "audio/webm" }), secs);
+      if (alive.current) void submit(new Blob(chunks, { type: rec.mimeType || "audio/webm" }), secs, localServer);
     };
     recorder.current = rec;
     rec.start();
@@ -293,7 +350,10 @@ export function VoiceScribeModalContent({
                 <select
                   value={lang}
                   disabled={busy}
-                  onChange={(e) => setLang(e.target.value as Lang)}
+                  onChange={(e) => {
+                    setLang(e.target.value as SttLang);
+                    resetDictation();
+                  }}
                   className="rounded-[var(--radius-buttons)] border border-[var(--color-border-strong)] bg-[var(--color-background)] px-2.5 py-1 text-[12px] font-medium text-[var(--color-foreground)] focus:outline-none"
                 >
                   <option value="hi-IN">{t("visits.scribe.optHi")}</option>
@@ -318,7 +378,7 @@ export function VoiceScribeModalContent({
                   disabled={busy}
                   className={`${buttonPrimary} min-h-9 px-4 text-[13px]`}
                 >
-                  {status === "transcribing" ? <CircleNotch size={15} weight="bold" className="animate-spin" /> : <Microphone size={15} weight="bold" />}
+                  {busy ? <CircleNotch size={15} weight="bold" className="animate-spin" /> : <Microphone size={15} weight="bold" />}
                   <span>{transcript || error ? t("visits.scribe.retry") : t("visits.scribe.start")}</span>
                 </button>
               )}
@@ -339,9 +399,9 @@ export function VoiceScribeModalContent({
                 <p className="text-[10px] text-[var(--color-charcoal)]">{t("visits.scribe.recHint", { seconds: MAX_SECONDS })}</p>
               </div>
             )}
-            {status === "transcribing" && (
+            {(status === "checking" || status === "preparing" || status === "transcribing") && (
               <p className="text-[12px] font-medium text-[var(--color-charcoal)]" role="status">
-                {t("visits.scribe.transcribing")}
+                {t(status === "checking" ? "visits.scribe.checking" : status === "preparing" ? "visits.scribe.preparingDevice" : "visits.scribe.transcribing")}
               </p>
             )}
           </div>
@@ -375,7 +435,7 @@ export function VoiceScribeModalContent({
                   <Sparkle size={15} weight="fill" className="text-[var(--color-primary)]" />
                   {t("visits.scribe.extracted")}
                 </span>
-                {found.length > 0 && (
+                {found.length > 0 && !reviewEach && (
                   <button
                     type="button"
                     onClick={() => setVerified(Object.fromEntries(found.filter((k) => valid[k]).map((k) => [k, true])))}
@@ -388,6 +448,9 @@ export function VoiceScribeModalContent({
 
               {nothingFound && (
                 <p className="text-[12px] text-[var(--color-charcoal)]">{t("visits.scribe.nothingFound")}</p>
+              )}
+              {found.length > 0 && reviewEach && (
+                <p className="text-[12px] text-[var(--color-charcoal)]">{t("visits.scribe.reviewEach")}</p>
               )}
               {rejected.map((r, i) => (
                 <p key={i} className="flex items-center gap-1 text-[11px] text-[var(--color-overdue)]">

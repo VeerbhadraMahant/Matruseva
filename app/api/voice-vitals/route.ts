@@ -1,8 +1,17 @@
 import { boundedFormData, BodyTooLargeError } from "@/lib/boundedBody";
 import { requireApiUser, apiAuthResponse } from "@/lib/auth";
-import { MAX_CLIP_BYTES, STT_LANGS, SttError, transcribeClip, type SttLang } from "@/lib/localSpeech";
+import { MAX_CLIP_BYTES, STT_LANGS, SttError, localSpeechOrigin, transcribeClip, type SttLang } from "@/lib/localSpeech";
 
 const HTTP_STATUS = { not_configured: 503, busy: 429, timeout: 504, bad_audio: 422, failed: 502 } as const;
+
+export async function GET() {
+  try {
+    await requireApiUser();
+    return Response.json({ localServer: localSpeechOrigin() !== null }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (e) {
+    return apiAuthResponse(e) ?? Response.json({ code: "failed" }, { status: 500 });
+  }
+}
 
 /** Short vitals dictation -> transcript via local speech-to-text. Signed-in clinic user or demo session only. */
 export async function POST(request: Request) {
