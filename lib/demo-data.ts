@@ -1,3 +1,4 @@
+import type { Consultation, MedicineSuggestion, PrescriptionItem, RxLanguage } from "./prescription";
 import fs from "node:fs";
 import path from "node:path";
 import { todayInClinicTimezone, toISODate } from "@/lib/today";
@@ -147,13 +148,48 @@ export interface DemoStoreState {
   patients: DemoPatientRaw[];
   completedEvents: Record<string, string[]>;
   completedEventDates?: Record<string, Record<string, string>>;
+  /** Doctor-set schedule windows: patient id → event id → dates. */
+  eventDates?: Record<string, Record<string, DemoEventDates>>;
   visits: Record<string, DemoVisitRecord[]>;
   contacts: Record<string, DemoContactRecord[]>;
   documents: DemoDocumentRecord[];
   newborns: DemoNewborn[];
   postnatalVisits: DemoPostnatalVisit[];
   newbornVaccines: DemoNewbornVaccine[];
+  /** Added with prescriptions; older store files have neither key. */
+  prescriptions?: DemoPrescription[];
+  medicines?: MedicineSuggestion[];
 }
+
+export interface DemoEventDates {
+  due_from: string;
+  due_to: string;
+  edited_at: string;
+}
+
+export interface DemoPrescription {
+  id: string;
+  patient_id: string;
+  prescribed_by_name: string;
+  prescribed_on: string;
+  items: PrescriptionItem[];
+  /** Missing in store files written before consultation notes. */
+  consultation?: Consultation;
+  instructions: string[];
+  tests: string[];
+  notes: string | null;
+  language: RxLanguage;
+  created_at: string;
+  client_request_id: string;
+}
+
+/** Generic antenatal staples so the demo type-ahead has something to show. */
+const DEMO_MEDICINES: MedicineSuggestion[] = [
+  { name: "Ferrous ascorbate + Folic acid", form: "tab", timing: "a", food: "after_food", days: 30 },
+  { name: "Calcium carbonate 500 mg + Vitamin D3", form: "tab", timing: "n", food: "after_food", days: 30 },
+  { name: "Folic acid 5 mg", form: "tab", timing: "m", food: "after_food", days: 30 },
+  { name: "Paracetamol 500 mg", form: "tab", timing: "sos", food: "after_food", days: 3 },
+];
 
 const STORE_FILE_PATH = process.env.MATRUSETU_DEMO_STORE_PATH ?? path.join(process.cwd(), ".matrusetu-demo-store.json");
 
@@ -716,11 +752,13 @@ function computeDemoPatientDetail(id: string, today: Date, todayIso: string) {
       id: event.id, name: event.name, kind: event.kind,
       due_from: dateOffset(event.from), due_to: dateOffset(event.to), oldId: null,
     })),
-  ].map(({ oldId, ...event }) => {
+  ].map(({ oldId, ...base }) => {
+    const edit = store.eventDates?.[patientRaw.id]?.[base.id];
+    const event = edit ? { ...base, due_from: edit.due_from, due_to: edit.due_to } : base;
     const completed = completedSet.has(event.id) || (oldId !== null && completedSet.has(oldId)) ||
       completedSet.has(event.name) ||
       (seeded && (event.id === "ce-1" || event.id === "ce-2" || event.id === "ce-3") && event.due_to < todayIso);
-    const missed = !completed && !seeded && patientRaw.createdAt
+    const missed = !completed && !edit && !seeded && patientRaw.createdAt
       && event.due_to < toISODate(todayInClinicTimezone(new Date(patientRaw.createdAt)));
     const status: CareEventStatus = completed ? "done"
       : missed ? "skipped"
@@ -731,6 +769,7 @@ function computeDemoPatientDetail(id: string, today: Date, todayIso: string) {
       ...event,
       completed_at: completed ? store.completedEventDates?.[patientRaw.id]?.[event.id] ?? (event.due_from < todayIso ? event.due_from : todayIso) : null,
       skipped_reason: missed ? "late_booking" : null,
+      dates_edited_at: edit?.edited_at ?? null,
       status,
     };
   }).sort((a, b) => a.due_from.localeCompare(b.due_from));
@@ -1004,6 +1043,16 @@ export function markDemoCareEventDone(careEventId: string, patientId: string, co
       (dates[patientId] ??= {})[careEventId] = completedAt;
     }
   }
+  saveDemoStore(store);
+  invalidateDemoCache();
+}
+
+/** Moves one schedule item's window; null dates go back to the standard window. */
+export function setDemoCareEventDates(careEventId: string, patientId: string, dates: { dueFrom: string; dueTo: string } | null): void {
+  const store = getDemoStore();
+  const byPatient = (store.eventDates ??= {})[patientId] ??= {};
+  if (dates) byPatient[careEventId] = { due_from: dates.dueFrom, due_to: dates.dueTo, edited_at: new Date().toISOString() };
+  else delete byPatient[careEventId];
   saveDemoStore(store);
   invalidateDemoCache();
 }
@@ -1304,4 +1353,30 @@ export function updateDemoNewborn(newbornId: string, patch: { name?: string | nu
   Object.assign(row, patch);
   saveDemoStore(store);
   return true;
+}
+
+// ── Prescriptions (demo) ─────────────────────────────────────────────────────
+
+export function getDemoPrescriptions(patientId: string): DemoPrescription[] {
+  return (getDemoStore().prescriptions ?? []).filter((rx) => rx.patient_id === patientId);
+}
+
+export function getDemoMedicines(): MedicineSuggestion[] {
+  return getDemoStore().medicines ?? DEMO_MEDICINES;
+}
+
+/** Saves one Rx and refreshes the medicine library; a repeated request id is a no-op. */
+export function recordDemoPrescription(
+  patientId: string,
+  rx: Omit<DemoPrescription, "id" | "patient_id" | "created_at" | "prescribed_on">,
+  prescribedOn: string,
+  medicines: MedicineSuggestion[],
+): string {
+  const store = getDemoStore();
+  const existing = (store.prescriptions ?? []).find((p) => p.client_request_id === rx.client_request_id);
+  if (existing) return existing.id;
+  const id = `rx-${Date.now().toString(36)}`;
+  const saved: DemoPrescription = { ...rx, id, patient_id: patientId, prescribed_on: prescribedOn, created_at: new Date().toISOString() };
+  saveDemoStore({ ...store, prescriptions: [saved, ...(store.prescriptions ?? [])], medicines });
+  return id;
 }
