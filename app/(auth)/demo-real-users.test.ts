@@ -86,6 +86,7 @@ describe("real accounts while DEMO_MODE=1", () => {
     jar.set(RECOVERY_COOKIE, createRecoveryProof("session-1")!);
     await expect(updatePassword({ error: null }, passwords)).rejects.toThrow("redirect:/today");
     expect(auth.updateUser).toHaveBeenCalledWith({ password: "new-password" });
+    expect(jar.has(DEMO_COOKIE)).toBe(false);
   });
 
   it("ends a real session too when signing out of the demo", async () => {
