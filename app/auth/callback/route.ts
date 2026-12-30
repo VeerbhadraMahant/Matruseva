@@ -1,4 +1,6 @@
+import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
+import { DEMO_COOKIE } from "@/lib/demo";
 import { createClient } from "@/lib/supabase/server";
 import { createRecoveryProof, RECOVERY_COOKIE, RECOVERY_MAX_AGE } from "@/lib/passwordRecovery";
 import { getT } from "@/lib/i18n/server";
@@ -13,6 +15,7 @@ export async function GET(request: NextRequest) {
     const flowId = searchParams.get("sb_flow_id");
     const { data, error } = await supabase.auth.exchangeCodeForSession(code, flowId ? { flowId } : undefined);
     if (!error) {
+      (await cookies()).delete(DEMO_COOKIE);
       if ("redirectType" in data && data.redirectType === "recovery") {
         const { data: verified } = await supabase.auth.getClaims(data.session.access_token);
         const sessionId = verified?.claims.session_id;

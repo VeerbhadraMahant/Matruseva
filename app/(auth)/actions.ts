@@ -62,6 +62,8 @@ export async function login(_prev: ActionResult, formData: FormData): Promise<Ac
     return { error: t("auth.error.credentials") };
   }
 
+  // A leftover demo cookie would keep this real user in the demo clinic.
+  (await cookies()).delete(DEMO_COOKIE);
   redirect("/today");
 }
 
@@ -88,6 +90,7 @@ export async function signup(_prev: ActionResult, formData: FormData): Promise<A
   if (error) {
     return { error: error.message };
   }
+  (await cookies()).delete(DEMO_COOKIE);
 
   // If email confirmation is required, signUp succeeds but returns no
   // active session — there's nothing to onboard into yet.
@@ -102,7 +105,7 @@ export async function requestPasswordReset(_prev: ActionResult, formData: FormDa
   const { t } = await getT();
   const email = z.email().safeParse(formData.get("email"));
   if (!email.success) return { error: t("auth.error.email") };
-  if (isDemoModeEnabled()) return { error: null, resetDemo: true };
+  if (isDemoModeEnabled() && (email.data.toLowerCase() === DEMO_EMAIL || !isSupabaseConfigured())) return { error: null, resetDemo: true };
   if (!isSupabaseConfigured() || !process.env.SUPABASE_SERVICE_ROLE_KEY) return { error: t("auth.reset.unavailable") };
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || (await headers()).get("origin");
@@ -116,7 +119,7 @@ export async function requestPasswordReset(_prev: ActionResult, formData: FormDa
 
 export async function updatePassword(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
   const { t } = await getT();
-  if (isDemoModeEnabled() || !isSupabaseConfigured()) return { error: t("auth.reset.unavailable") };
+  if (!isSupabaseConfigured()) return { error: t("auth.reset.unavailable") };
   const password = z.string().min(8).safeParse(formData.get("password"));
   if (!password.success) return { error: t("auth.error.passwordLength") };
   if (password.data !== formData.get("confirmPassword")) return { error: t("auth.reset.passwordMismatch") };
@@ -131,6 +134,7 @@ export async function updatePassword(_prev: ActionResult, formData: FormData): P
   const { error } = await supabase.auth.updateUser({ password: password.data });
   if (error) return { error: t("auth.reset.updateError") };
   cookieStore.delete(RECOVERY_COOKIE);
+  cookieStore.delete(DEMO_COOKIE);
   redirect("/today");
 }
 
@@ -139,7 +143,8 @@ export async function logout(): Promise<void> {
   const demo = isDemoModeEnabled() && cookieStore.get(DEMO_COOKIE)?.value === "1";
   cookieStore.delete(DEMO_COOKIE);
   cookieStore.delete(RECOVERY_COOKIE);
-  if (demo) redirect("/login");
+  // A real session can sit underneath the demo; end that one too.
+  if (demo && !cookieStore.getAll().some((c) => isSupabaseAuthCookie(c.name))) redirect("/login");
   try {
     const supabase = await createClient();
     const { error } = await supabase.auth.signOut();

@@ -7,15 +7,15 @@ import { inviteStaff } from "@/app/(app)/settings/actions";
 import { acceptStaffInvite } from "@/app/auth/staff-invite/actions";
 import { RECOVERY_COOKIE, verifyRecoveryProof } from "@/lib/passwordRecovery";
 
-const mocks = vi.hoisted(() => ({ setCookie: vi.fn() }));
+const mocks = vi.hoisted(() => ({ setCookie: vi.fn(), deleteCookie: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("next/headers", () => ({ headers: async () => new Headers({ origin: "https://clinic.example" }), cookies: async () => ({ set: mocks.setCookie }) }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ origin: "https://clinic.example" }), cookies: async () => ({ set: mocks.setCookie, delete: mocks.deleteCookie }) }));
 vi.mock("next/navigation", () => ({ redirect: (path: string) => { throw new Error(path); } }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
-vi.mock("@/lib/demo", () => ({ isDemoSession: () => false, isSupabaseConfigured: () => true }));
+vi.mock("@/lib/demo", () => ({ DEMO_COOKIE: "matrusetu_demo", isDemoSession: () => true, isSupabaseConfigured: () => true }));
 vi.mock("@/lib/i18n/server", () => ({ getT: async () => ({ t: (key: string) => key }) }));
 vi.mock("@/lib/demo-data", () => ({ setDemoDoctorProfile: vi.fn() }));
 
@@ -118,6 +118,7 @@ describe("staff invitation acceptance", () => {
       expect(verifyOtp).toHaveBeenCalledWith({ type: "invite", token_hash: "example-token-hash" });
       expect(profileQuery.eq).toHaveBeenCalledWith("id", staffId);
       expect(profileQuery.eq).toHaveBeenCalledWith("role", "staff");
+      expect(mocks.deleteCookie).toHaveBeenCalledWith("matrusetu_demo");
       const [name, proof, options] = mocks.setCookie.mock.calls[0];
       expect(name).toBe(RECOVERY_COOKIE);
       expect(options.httpOnly).toBe(true);

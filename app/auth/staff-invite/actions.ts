@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { isDemoSession, isSupabaseConfigured } from "@/lib/demo";
+import { DEMO_COOKIE, isSupabaseConfigured } from "@/lib/demo";
 import { createRecoveryProof, RECOVERY_COOKIE, RECOVERY_MAX_AGE } from "@/lib/passwordRecovery";
 import { createClient } from "@/lib/supabase/server";
 
@@ -10,7 +10,7 @@ export async function acceptStaffInvite(formData: FormData) {
   const tokenHash = formData.get("tokenHash");
   const expired = "/auth/staff-invite?expired=1";
   const cookieStore = await cookies();
-  if (isDemoSession(cookieStore) || !isSupabaseConfigured() || typeof tokenHash !== "string" || !tokenHash) {
+  if (!isSupabaseConfigured() || typeof tokenHash !== "string" || !tokenHash) {
     redirect(expired);
   }
 
@@ -32,6 +32,7 @@ export async function acceptStaffInvite(formData: FormData) {
     redirect(expired);
   }
 
+  cookieStore.delete(DEMO_COOKIE);
   cookieStore.set(RECOVERY_COOKIE, proof, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
