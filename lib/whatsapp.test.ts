@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   normalizeIndianPhone,
   telLink,
+  whatsAppChatLink,
   whatsAppLink,
   reminderMessage,
   allLanguageMessages,
@@ -39,6 +40,11 @@ describe("telLink / whatsAppLink", () => {
   it("builds a wa.me link with an encoded message", () => {
     const link = whatsAppLink("9876543210", "Hello there");
     expect(link).toBe("https://wa.me/919876543210?text=Hello%20there");
+  });
+
+  it("opens the patient's chat without placing counselling data in the URL", () => {
+    expect(whatsAppChatLink("+91 98765-43210")).toBe("https://wa.me/919876543210");
+    expect(whatsAppChatLink("12345")).toBeNull();
   });
 
   it("builds a wa.me link with encoded Hindi and Marathi text", () => {

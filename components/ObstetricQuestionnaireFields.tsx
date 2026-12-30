@@ -7,6 +7,7 @@ import {
   CaretUp,
 } from "@phosphor-icons/react";
 import { card } from "@/components/ui";
+import { useT } from "@/lib/i18n/provider";
 
 export interface ObstetricQuestionnaireFieldsProps {
   defaultValues?: {
@@ -28,11 +29,6 @@ export interface ObstetricQuestionnaireFieldsProps {
   };
 }
 
-const SCREENING_OPTIONS = [
-  { id: "unknown", label: "Unknown / not tested" },
-  { id: "negative", label: "Negative" },
-  { id: "positive", label: "Positive", alert: true },
-];
 
 /** Single-choice button group in the same look as the questions above; labelled for assistive tech. */
 function Segmented({
@@ -75,6 +71,12 @@ function Segmented({
 export function ObstetricQuestionnaireFields({
   defaultValues,
 }: ObstetricQuestionnaireFieldsProps) {
+  const t = useT();
+  const screeningOptions = [
+    { id: "unknown", label: t("questionnaire.screenUnknown") },
+    { id: "negative", label: t("questionnaire.negative") },
+    { id: "positive", label: t("questionnaire.positive"), alert: true },
+  ];
   const [isOpen, setIsOpen] = useState(true);
 
   const [deliveryMode, setDeliveryMode] = useState(
@@ -129,7 +131,7 @@ export function ObstetricQuestionnaireFields({
 
   return (
     <fieldset className={`${card} overflow-hidden transition-all border-indigo-200/60`}>
-      <legend className="sr-only">Obstetric & Past Pregnancy Questionnaire</legend>
+      <legend className="sr-only">{t("questionnaire.legend")}</legend>
 
       {/* Header bar with toggle */}
       <button
@@ -144,13 +146,13 @@ export function ObstetricQuestionnaireFields({
           </span>
           <span>
             <span className="text-[15px] font-bold text-[var(--color-foreground)] flex items-center gap-2">
-              <span>Past Pregnancy History & Clinical Questionnaire</span>
+              <span>{t("questionnaire.title")}</span>
               <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                Feeds 1-Page Report
+                {t("questionnaire.badge")}
               </span>
             </span>
             <span className="block text-[12px] text-[var(--color-charcoal)]">
-              {isPrimi ? 4 : 7} clinical questions for the 1-page obstetric report
+              {t("questionnaire.subtitle", { count: isPrimi ? 4 : 7 })}
             </span>
           </span>
         </span>
@@ -178,15 +180,15 @@ export function ObstetricQuestionnaireFields({
           {/* Question 1: Delivery Mode */}
           <div className="space-y-2">
             <label className="block text-[13px] font-bold text-[var(--color-foreground)]">
-              1. Previous Delivery Mode & Type
+              1. {t("questionnaire.delivery")}
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[
-                { id: "unknown", label: "Not recorded", desc: "Unknown" },
-                { id: "Primi", label: "First Pregnancy (Primi)", desc: "No prior deliveries" },
-                { id: "NVD", label: "Normal Vaginal (NVD)", desc: "Spontaneous vaginal" },
-                { id: "LSCS", label: "Previous C-Section (LSCS)", desc: "Scarred uterus", alert: true },
-                { id: "Instrumental", label: "Instrumental", desc: "Vacuum / Forceps" },
+                { id: "unknown", label: t("questionnaire.unknown"), desc: t("questionnaire.unknownDesc") },
+                { id: "Primi", label: t("questionnaire.primi"), desc: t("questionnaire.primiDesc") },
+                { id: "NVD", label: t("questionnaire.nvd"), desc: t("questionnaire.nvdDesc") },
+                { id: "LSCS", label: t("questionnaire.lscs"), desc: t("questionnaire.lscsDesc"), alert: true },
+                { id: "Instrumental", label: t("questionnaire.instrumental"), desc: t("questionnaire.instrumentalDesc") },
               ].map((m) => (
                 <button
                   key={m.id}
@@ -217,15 +219,15 @@ export function ObstetricQuestionnaireFields({
           {!isPrimi && (
             <div className="space-y-2">
               <label className="block text-[13px] font-bold text-[var(--color-foreground)]">
-                2. Prior Obstetric Complications
+                2. {t("questionnaire.complications")}
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {[
-                  { id: "none", label: "None / Uneventful" },
-                  { id: "preeclampsia", label: "Preeclampsia / High BP", alert: true },
-                  { id: "gdm", label: "Gestational Diabetes (GDM)", alert: true },
-                  { id: "pph", label: "Severe Bleeding (PPH)", alert: true },
-                  { id: "preterm", label: "Preterm Delivery (<37w)", alert: true },
+                  { id: "none", label: t("questionnaire.noneUneventful") },
+                  { id: "preeclampsia", label: t("questionnaire.preeclampsia"), alert: true },
+                  { id: "gdm", label: t("questionnaire.gdm"), alert: true },
+                  { id: "pph", label: t("questionnaire.pph"), alert: true },
+                  { id: "preterm", label: t("questionnaire.preterm"), alert: true },
                 ].map((c) => {
                   const selected = complications.includes(c.id);
                   return (
@@ -255,17 +257,17 @@ export function ObstetricQuestionnaireFields({
             </div>
           )}
 
-          {/* Question 3: Past Pregnancy Loss */}
+          {/* Question 3: {t("questionnaire.loss")} */}
           <div className="space-y-2">
             <label className="block text-[13px] font-bold text-[var(--color-foreground)]">
               {isPrimi ? 2 : 3}. Past Pregnancy Loss
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[
-                { id: "0", label: "0 (None)" },
-                { id: "1", label: "1 Miscarriage / Abortion" },
-                { id: "2+", label: "2+ Miscarriages (BOH)", alert: true },
-                { id: "stillbirth", label: "Prior Stillbirth / IUFD", alert: true },
+                { id: "0", label: t("questionnaire.loss0") },
+                { id: "1", label: t("questionnaire.loss1") },
+                { id: "2+", label: t("questionnaire.loss2"), alert: true },
+                { id: "stillbirth", label: t("questionnaire.stillbirth"), alert: true },
               ].map((loss) => (
                 <button
                   key={loss.id}
@@ -290,13 +292,13 @@ export function ObstetricQuestionnaireFields({
           {!isPrimi && (
             <div className="space-y-2">
               <label className="block text-[13px] font-bold text-[var(--color-foreground)]">
-                4. Previous Baby Birth Weight
+                4. {t("questionnaire.birthWeight")}
               </label>
               <div className="grid grid-cols-3 gap-2">
                 {[
-                  { id: "normal", label: "Normal (2.5 – 3.5 kg)" },
-                  { id: "low", label: "Low Birth Weight (< 2.5 kg)", alert: true },
-                  { id: "high", label: "Large Baby (> 3.5 kg / Macrosomia)", alert: true },
+                  { id: "normal", label: t("questionnaire.weightNormal") },
+                  { id: "low", label: t("questionnaire.weightLow"), alert: true },
+                  { id: "high", label: t("questionnaire.weightHigh"), alert: true },
                 ].map((w) => (
                   <button
                     key={w.id}
@@ -320,13 +322,13 @@ export function ObstetricQuestionnaireFields({
           {!isPrimi && (
             <div className="space-y-2">
               <label className="block text-[13px] font-bold text-[var(--color-foreground)]">
-                5. Interpregnancy Interval
+                5. {t("questionnaire.interval")}
               </label>
               <div className="grid grid-cols-3 gap-2">
                 {[
-                  { id: "<18m", label: "Short (< 18 Months)", alert: deliveryMode === "LSCS" },
-                  { id: "18m-5y", label: "Optimal (18m – 5 Years)" },
-                  { id: ">5y", label: "Long (> 5 Years)" },
+                  { id: "<18m", label: t("questionnaire.intervalShort"), alert: deliveryMode === "LSCS" },
+                  { id: "18m-5y", label: t("questionnaire.intervalOptimal") },
+                  { id: ">5y", label: t("questionnaire.intervalLong") },
                 ].map((int) => (
                   <button
                     key={int.id}
@@ -351,15 +353,15 @@ export function ObstetricQuestionnaireFields({
           {/* Question 6: Family History */}
           <div className="space-y-2">
             <label className="block text-[13px] font-bold text-[var(--color-foreground)]">
-              {isPrimi ? 3 : 6}. Family Pregnancy & Genetic History
+              {isPrimi ? 3 : 6}. {t("questionnaire.family")}
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {[
-                { id: "none", label: "None / No Family Risk" },
-                { id: "preeclampsia", label: "Familial Preeclampsia (High BP)" },
-                { id: "diabetes", label: "Family Diabetes / GDM" },
-                { id: "twins", label: "Family Twins / Multiple Gestation" },
-                { id: "anemia", label: "Hereditary Anemia / Thalassemia" },
+                { id: "none", label: t("questionnaire.familyNone") },
+                { id: "preeclampsia", label: t("questionnaire.familyPreeclampsia") },
+                { id: "diabetes", label: t("questionnaire.familyDiabetes") },
+                { id: "twins", label: t("questionnaire.familyTwins") },
+                { id: "anemia", label: t("questionnaire.familyAnemia") },
               ].map((fam) => {
                 const selected = familyComp.includes(fam.id);
                 return (
@@ -389,15 +391,15 @@ export function ObstetricQuestionnaireFields({
           {/* Question 7: Pre-Existing Chronic Conditions */}
           <div className="space-y-2">
             <label className="block text-[13px] font-bold text-[var(--color-foreground)]">
-              {isPrimi ? 4 : 7}. Pre-existing Chronic Medical Conditions
+              {isPrimi ? 4 : 7}. {t("questionnaire.chronic")}
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {[
-                { id: "none", label: "None / Healthy" },
-                { id: "hypertension", label: "Chronic Hypertension (Pre-pregnancy)", alert: true },
-                { id: "thyroid", label: "Thyroid Disorder (Hypo/Hyper)" },
-                { id: "cardiac", label: "Cardiac / Heart Disease", alert: true },
-                { id: "asthma_epilepsy", label: "Asthma / Epilepsy" },
+                { id: "none", label: t("questionnaire.chronicNone") },
+                { id: "hypertension", label: t("questionnaire.hypertension"), alert: true },
+                { id: "thyroid", label: t("questionnaire.thyroid") },
+                { id: "cardiac", label: t("questionnaire.cardiac"), alert: true },
+                { id: "asthma_epilepsy", label: t("questionnaire.asthmaEpilepsy") },
               ].map((chr) => {
                 const selected = chronic.includes(chr.id);
                 return (
@@ -426,13 +428,13 @@ export function ObstetricQuestionnaireFields({
             </div>
           </div>
 
-          {/* High-risk intake (MoHFW) */}
+          {/* {t("questionnaire.highRisk")} */}
           <div className="space-y-4 border-t border-[var(--color-border)] pt-4">
             <h3 className="text-[13px] font-bold text-[var(--color-primary)]">High-risk intake (MoHFW)</h3>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label htmlFor="q_heightCm" className="block text-[12px] font-medium text-[var(--color-charcoal)]">
-                  Height (cm)
+                  {t("questionnaire.height")}
                 </label>
                 <input
                   id="q_heightCm"
@@ -449,7 +451,7 @@ export function ObstetricQuestionnaireFields({
               </div>
               <div className="space-y-1">
                 <label htmlFor="q_bookingWeightKg" className="block text-[12px] font-medium text-[var(--color-charcoal)]">
-                  Weight at booking (kg)
+                  {t("questionnaire.bookingWeight")}
                 </label>
                 <input
                   id="q_bookingWeightKg"
@@ -466,41 +468,41 @@ export function ObstetricQuestionnaireFields({
               </div>
             </div>
             <Segmented
-              label="Number of previous caesareans"
+              label={t("questionnaire.caesareans")}
               value={caesareans}
               onChange={setCaesareans}
               options={[
-                { id: "0", label: "None" },
+                { id: "0", label: t("questionnaire.none") },
                 { id: "1", label: "1", alert: true },
-                { id: "2+", label: "2 or more", alert: true },
+                { id: "2+", label: t("questionnaire.twoPlus"), alert: true },
               ]}
             />
             <Segmented
-              label="This pregnancy"
+              label={t("questionnaire.multiple")}
               value={multiple}
               onChange={setMultiple}
               options={[
-                { id: "single", label: "Single baby" },
-                { id: "twins", label: "Twins", alert: true },
-                { id: "triplets+", label: "Triplets or more", alert: true },
+                { id: "single", label: t("questionnaire.single") },
+                { id: "twins", label: t("questionnaire.twins"), alert: true },
+                { id: "triplets+", label: t("questionnaire.triplets"), alert: true },
               ]}
             />
-            <h3 className="pt-1 text-[13px] font-bold text-[var(--color-primary)]">Infection screening</h3>
-            <Segmented label="HIV" value={hiv} onChange={setHiv} options={SCREENING_OPTIONS} />
-            <Segmented label="Syphilis (VDRL / RPR)" value={syphilis} onChange={setSyphilis} options={SCREENING_OPTIONS} />
-            <Segmented label="Hepatitis B (HBsAg)" value={hepB} onChange={setHepB} options={SCREENING_OPTIONS} />
+            <h3 className="pt-1 text-[13px] font-bold text-[var(--color-primary)]">{t("questionnaire.screening")}</h3>
+            <Segmented label={t("questionnaire.hiv")} value={hiv} onChange={setHiv} options={screeningOptions} />
+            <Segmented label={t("questionnaire.syphilis")} value={syphilis} onChange={setSyphilis} options={screeningOptions} />
+            <Segmented label={t("questionnaire.hepB")} value={hepB} onChange={setHepB} options={screeningOptions} />
           </div>
 
           {/* Additional Clinician Notes */}
           <div className="space-y-1">
             <label htmlFor="q_doctorNotes" className="block text-[12px] font-medium text-[var(--color-charcoal)]">
-              Clinician High-Risk Observations / Notes (Optional):
+              {t("questionnaire.notes")}
             </label>
             <input
               id="q_doctorNotes"
               name="q_doctorNotes"
               type="text"
-              placeholder="e.g. Scar tenderness checked, advised aspirin 75mg prophylaxis..."
+              placeholder={t("questionnaire.notesPlaceholder")}
               value={doctorNotes}
               onChange={(e) => setDoctorNotes(e.target.value)}
               className="min-h-9 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-background)] px-3 text-xs focus:border-[var(--color-primary)] focus:outline-none"

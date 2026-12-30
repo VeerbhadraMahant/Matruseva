@@ -45,6 +45,8 @@ describe("blood pressure", () => {
     ["blood pressure is 110 by 70", 110, 70],
     ["ब्लड प्रेशर १२० बाय ८०", 120, 80],
     ["बीपी एक सौ बीस बटा अस्सी", 120, 80],
+    ["बी पी एकसो बीस बटा अस्सी", 120, 80],
+    ["रक्तदाब एकशे वीस वर ऐंशी", 120, 80],
     ["bp one twenty over eighty", 120, 80],
     ["B.P. 140/90.", 140, 90],
     ["130 over 85", 130, 85],
@@ -87,6 +89,9 @@ describe("weight", () => {
     ["vajan 54 kilo", 54],
     ["58 kilo", 58],
     ["वजन अट्ठावन किलो", 58],
+    ["वजन अठ्ठावन्न किलो", 58],
+    ["वजन अठ्ठावन किलो", 58],
+    ["Vazan atthavana Kilo", 58],
     ["weight fifty eight kilo", 58],
     ["वज़न ५८ किलो", 58],
     ["वजन 50 किलो आहे", 50],
@@ -109,14 +114,22 @@ describe("weight", () => {
 });
 
 describe("haemoglobin", () => {
+  it("does not use a whole number when the spoken decimal is unclear", () => {
+    expect(p("Hb ten point").hb).toBeNull();
+    expect(p("हीमोगलोबिन दस दशमलप पावच").hb).toBeNull();
+  });
   it.each([
     ["हीमोग्लोबिन 10.5", 10.5],
     ["hemoglobin 9", 9],
+    ["hemoglobin 10.5.", 10.5],
     ["haemoglobin is 11.2", 11.2],
     ["Hb 8.4", 8.4],
     ["hb ten point five", 10.5],
     ["एचबी ९.५", 9.5],
     ["हिमोग्लोबिन दस दशमलव पाँच", 10.5],
+    ["हीमोगलोबिन दस दशमलव पाँच", 10.5],
+    ["Himo globin 10.5", 10.5],
+    ["Hema Globe in 10.5", 10.5],
     ["hemoglobin 10.5 g/dl", 10.5],
     ["weight 58 kg, hema globin 10.5", 10.5],
     ["hemo globin ten point five", 10.5],

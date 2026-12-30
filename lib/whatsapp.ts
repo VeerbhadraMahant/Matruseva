@@ -14,10 +14,14 @@ export function telLink(phone: string): string | null {
   return normalized ? `tel:+${normalized}` : null;
 }
 
-export function whatsAppLink(phone: string, message: string): string | null {
+export function whatsAppChatLink(phone: string): string | null {
   const normalized = normalizeIndianPhone(phone);
-  if (!normalized) return null;
-  return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
+  return normalized ? `https://wa.me/${normalized}` : null;
+}
+
+export function whatsAppLink(phone: string, message: string): string | null {
+  const chat = whatsAppChatLink(phone);
+  return chat ? `${chat}?text=${encodeURIComponent(message)}` : null;
 }
 
 /** Gate all outgoing patient links behind an explicit release configuration. */

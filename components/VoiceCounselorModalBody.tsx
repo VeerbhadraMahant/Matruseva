@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
-import { useSpeechPlayback } from "@/components/useSpeechPlayback";
+import { useState, useEffect, useRef, useMemo } from "react";
 import {
   SpeakerHigh,
   Play,
@@ -24,10 +23,11 @@ import {
   type CounselingLanguage,
   type CounselingPatientData,
 } from "@/lib/voiceCounselor";
-import { isPatientSharingEnabled, patientWhatsAppLink } from "@/lib/whatsapp";
+import { isPatientSharingEnabled, normalizeIndianPhone, whatsAppChatLink } from "@/lib/whatsapp";
 import { createListenLink } from "@/app/(app)/patients/[id]/actions";
 import { useLocale, useT } from "@/lib/i18n/provider";
 import { PatientDetailDialog } from "@/components/PatientDetailDialog";
+import { useCounsellingSpeech } from "@/components/useCounsellingSpeech";
 
 
 
@@ -42,69 +42,83 @@ export function VoiceCounselorModal({
   const locale = useLocale();
   const [lang, setLang] = useState<CounselingLanguage>("hi");
   const [customNote, setCustomNote] = useState("");
-  const [speechRate, setSpeechRate] = useState<number>(0.92); // Slightly slower, calm cadence
-  const [copied, setCopied] = useState(false);
-
-
-  // Signed public listen link for the selected language (fetched from the server;
-  // the message omits the link until it is ready, never falls back to a login-only URL).
-  const [listenLink, setListenLink] = useState<{ lang: CounselingLanguage; url: string | null } | null>(null);
-  const [linkError, setLinkError] = useState<string | null>(null);
+  const [speechRate, setSpeechRate] = useState(0.92);
+  const [copyState, setCopyState] = useState<{ key: string; status: "copying" | "copied" | "failed" } | null>(null);
+  const copyAttempt = useRef(0);
+  const copyPending = useRef(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const sharePanel = useRef<HTMLElement>(null);
+  const [approvedDraft, setApprovedDraft] = useState<string | null>(null);
+  const [draftOverride, setDraftOverride] = useState<{ key: string; text: string } | null>(null);
+  const [listenLink, setListenLink] = useState<{ patientId: string; lang: CounselingLanguage; url: string | null; error: string | null } | null>(null);
   const sharingEnabled = isPatientSharingEnabled();
   useEffect(() => {
-    if (!sharingEnabled) return;
+    if (!sharingEnabled || !shareOpen) return;
     let cancelled = false;
     createListenLink(data.patientId, lang)
-      .then((r) => {
-        if (cancelled) return;
-        setListenLink({ lang, url: r.url });
-        setLinkError(r.error);
+      .then(({ url, error }) => {
+        if (!cancelled) setListenLink({ patientId: data.patientId, lang, url, error });
       })
       .catch(() => {
-        if (cancelled) return;
-        setListenLink({ lang, url: null });
-        setLinkError(t("patientDetail.listen.createFailed"));
+        if (!cancelled) setListenLink({ patientId: data.patientId, lang, url: null, error: t("patientDetail.listen.createFailed") });
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [data.patientId, lang, sharingEnabled, t]);
-  const linkReady = listenLink?.lang === lang;
-  const audioListenUrl = linkReady ? listenLink.url : null;
+    return () => { cancelled = true; };
+  }, [data.patientId, lang, sharingEnabled, shareOpen, t]);
+  const currentLink = listenLink?.patientId === data.patientId && listenLink.lang === lang ? listenLink : null;
+  useEffect(() => {
+    if (!shareOpen) return;
+    sharePanel.current?.scrollIntoView({ block: "nearest" });
+    sharePanel.current?.focus({ preventScroll: true });
+  }, [shareOpen]);
 
-  // Generate the counseling object dynamically based on inputs
-  const counseling = useMemo(() => {
-    return generateCounseling({ ...data, doctorCustomNote: customNote, audioListenUrl }, lang);
-  }, [data, customNote, lang, audioListenUrl]);
+  const counseling = useMemo(
+    () => generateCounseling({ ...data, doctorCustomNote: customNote, audioListenUrl: currentLink?.url ?? null }, lang),
+    [data, customNote, lang, currentLink],
+  );
+  const {
+    status: speechStatus, toggle: handlePlayPause, stop: stopSpeech,
+    duration: estimatedDuration, currentTime,
+  } = useCounsellingSpeech(data.patientId, counseling.speechText, lang, speechRate);
+  const isPlaying = speechStatus === "playing" || speechStatus === "paused";
+  const isPaused = speechStatus === "paused";
 
-  // Estimated duration in seconds (based on word count & speech rate)
-  const estimatedDuration = useMemo(() => {
-    const wordCount = counseling.speechText.split(/\s+/).length;
-    // Average speech rate is ~2.2 words per second at rate 1.0
-    return Math.max(15, Math.round(wordCount / (2.2 * speechRate)));
-  }, [counseling.speechText, speechRate]);
+  const recipient = data.phone ? normalizeIndianPhone(data.phone) : null;
+  const waChat = recipient ? whatsAppChatLink(recipient) : null;
+  const sourceKey = JSON.stringify([data.patientId, recipient, lang, counseling.whatsappMessage]);
+  const draft = draftOverride?.key === sourceKey ? draftOverride.text : counseling.whatsappMessage;
+  const draftKey = JSON.stringify([sourceKey, draft]);
+  const consent = approvedDraft === draftKey;
+  const reviewedCopy = copyState?.key === draftKey ? copyState.status : null;
+  const plainCopy = copyState?.key === "plain" ? copyState.status : null;
+  const linkPending = sharingEnabled && !currentLink;
+  const canCopyForWhatsApp = Boolean(waChat && consent && draft.trim() && !linkPending);
+  const canOpenWhatsApp = canCopyForWhatsApp && reviewedCopy === "copied";
 
-  const { isPlaying, isPaused, currentTime, togglePlay: handlePlayPause, stop: stopSpeech } = useSpeechPlayback({
-    text: counseling.speechText,
-    lang,
-    rate: speechRate,
-    estimatedDuration,
-    unsupportedMessage: t("patientDetail.counselor.ttsUnsupported"),
-    noVoiceMessage: t("patientDetail.counselor.ttsNoVoice"),
-  });
-
-  const handleCopy = async () => {
-    if (!linkReady) return;
-    try {
-      await navigator.clipboard.writeText(counseling.whatsappMessage);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      // ignore
-    }
+  const resetCopy = () => {
+    copyAttempt.current++;
+    setCopyState(null);
   };
 
-  const waLink = data.phone ? patientWhatsAppLink(data.phone, counseling.whatsappMessage) : null;
+  const resetReview = () => {
+    setApprovedDraft(null);
+    setDraftOverride(null);
+    resetCopy();
+  };
+
+  const copyCounsellingText = async (message: string, key = "plain") => {
+    if (copyPending.current) return;
+    copyPending.current = true;
+    const attempt = ++copyAttempt.current;
+    setCopyState({ key, status: "copying" });
+    try {
+      await navigator.clipboard.writeText(message);
+      if (copyAttempt.current === attempt) setCopyState({ key, status: "copied" });
+    } catch {
+      if (copyAttempt.current === attempt) setCopyState({ key, status: "failed" });
+    } finally {
+      copyPending.current = false;
+    }
+  };
 
   const formatTimer = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -158,7 +172,7 @@ export function VoiceCounselorModal({
                 </span>
               </div>
               <p className="text-[11px] text-[var(--color-charcoal)]">
-                {t("patientDetail.counselor.subtitle", { name: data.patientName, weeks: data.gaWeeks ?? 24 })}
+                {data.gaWeeks == null ? data.patientName : t("patientDetail.counselor.subtitle", { name: data.patientName, weeks: data.gaWeeks })}
               </p>
             </div>
           </div>
@@ -184,7 +198,14 @@ export function VoiceCounselorModal({
                 <button
                   key={l.code}
                   type="button"
-                  onClick={() => { stopSpeech(); setLang(l.code); }}
+                  aria-pressed={lang === l.code}
+                  onClick={() => {
+                    if (lang === l.code) return;
+                    stopSpeech();
+                    setLang(l.code);
+                    setListenLink(null);
+                    resetReview();
+                  }}
                   className={`px-3 py-1.5 text-[12px] rounded-lg font-semibold transition-all cursor-pointer ${
                     lang === l.code
                       ? "bg-[var(--color-primary)] text-white shadow-xs"
@@ -205,6 +226,7 @@ export function VoiceCounselorModal({
                 <button
                   type="button"
                   onClick={handlePlayPause}
+                  disabled={speechStatus === "loading"}
                   className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white shadow-md transition-transform active:scale-95 cursor-pointer ${
                     isPlaying && !isPaused
                       ? "bg-amber-600 hover:bg-amber-700"
@@ -222,8 +244,8 @@ export function VoiceCounselorModal({
 
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-[13px] font-bold text-[var(--color-foreground)]">
-                      {isPlaying && !isPaused ? t("patientDetail.counselor.speaking") : isPaused ? t("patientDetail.counselor.paused") : t("patientDetail.counselor.preview")}
+                    <span role="status" className="text-[13px] font-bold text-[var(--color-foreground)]">
+                      {speechStatus === "loading" ? t("patientDetail.counselor.loadingAudio") : isPlaying && !isPaused ? t("patientDetail.counselor.speaking") : isPaused ? t("patientDetail.counselor.paused") : t("patientDetail.counselor.preview")}
                     </span>
                     <span className="rounded bg-[var(--color-primary)]/10 px-1.5 py-0.2 text-[10px] font-semibold text-[var(--color-primary)]">
                       {counseling.nativeLabel}
@@ -273,8 +295,8 @@ export function VoiceCounselorModal({
                     key={s.rate}
                     type="button"
                     onClick={() => {
+                      stopSpeech();
                       setSpeechRate(s.rate);
-                      if (isPlaying) stopSpeech();
                     }}
                     className={`px-2 py-0.5 rounded text-[10px] font-medium transition cursor-pointer ${
                       speechRate === s.rate
@@ -287,7 +309,7 @@ export function VoiceCounselorModal({
                 ))}
               </div>
 
-              {isPlaying && (
+              {(isPlaying || speechStatus === "loading") && (
                 <button
                   type="button"
                   onClick={stopSpeech}
@@ -298,6 +320,7 @@ export function VoiceCounselorModal({
                 </button>
               )}
             </div>
+            {speechStatus === "error" && <p role="alert" className="mt-2 text-[12px] text-[var(--color-charcoal)]">{t("patientDetail.counselor.ttsUnsupported")}</p>}
           </div>
 
           {/* Structured Clinical Counseling Sections */}
@@ -333,28 +356,95 @@ export function VoiceCounselorModal({
 
           {/* Optional Doctor Note Field */}
           <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-1)] p-3 space-y-1.5">
-            <label htmlFor="doctor-note" className="block text-[11px] font-bold text-[var(--color-foreground)]">
-              {t("patientDetail.counselor.noteLabel")}
+            <label htmlFor="doctor-note" className="flex justify-between gap-2 text-[11px] font-bold text-[var(--color-foreground)]">
+              <span>{t("patientDetail.counselor.noteLabel")}</span>
+              <span className="font-normal text-[var(--color-charcoal)]">{customNote.length} / 2000</span>
             </label>
             <input
               id="doctor-note"
               type="text"
               placeholder={t("patientDetail.counselor.notePlaceholder")}
+              maxLength={2000}
               value={customNote}
-              onChange={(e) => setCustomNote(e.target.value)}
+              onChange={(e) => {
+                stopSpeech();
+                setCustomNote(e.target.value);
+                resetReview();
+              }}
               className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-1.5 text-[12px] text-[var(--color-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] placeholder:text-[var(--color-charcoal)]/50"
             />
           </div>
+
+          {shareOpen && (
+            <section ref={sharePanel} tabIndex={-1} id="counselling-share-review" aria-labelledby="counselling-share-heading" className="space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-1)] p-4">
+              <h3 id="counselling-share-heading" className="text-sm font-semibold">{t("patientDetail.counselor.reviewWa")}</h3>
+              <p className="text-xs text-[var(--color-charcoal)]">
+                {recipient ? t("patientDetail.counselor.waRecipient", { phone: `+${recipient}` }) : t("patientDetail.counselor.waNoPhone")}
+              </p>
+              {linkPending && <p role="status" className="text-xs text-[var(--color-charcoal)]">{t("patientDetail.counselor.preparing")}</p>}
+              {currentLink?.error && <p role="status" className="text-xs text-[var(--color-charcoal)]">{currentLink.error}</p>}
+              <label className="block space-y-1.5 text-xs font-medium">
+                <span>{t("patientDetail.counselor.waMessage")}</span>
+                <textarea
+                  className="block w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] p-2.5"
+                  rows={5}
+                  lang={lang}
+                  value={draft}
+                  onChange={(event) => {
+                    setDraftOverride({ key: sourceKey, text: event.target.value });
+                    setApprovedDraft(null);
+                    resetCopy();
+                  }}
+                />
+              </label>
+              {waChat && (
+                <>
+                  <label className="flex items-start gap-2 text-xs">
+                    <input type="checkbox" className="mt-0.5 accent-[var(--color-primary)]" checked={consent} onChange={(event) => {
+                      setApprovedDraft(event.target.checked ? draftKey : null);
+                      resetCopy();
+                    }} disabled={linkPending} />
+                    <span>{t("patientDetail.counselor.waConsent")}</span>
+                  </label>
+                  <p className="text-xs text-[var(--color-charcoal)]">{t("patientDetail.counselor.waPaste")}</p>
+                  {reviewedCopy === "failed" && <p role="alert" className="text-xs text-red-600">{t("patientDetail.counselor.copyFailed")}</p>}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={!canCopyForWhatsApp || copyState?.status === "copying"}
+                      onClick={() => void copyCounsellingText(draft, draftKey)}
+                      className="rounded-lg border border-[var(--color-border)] px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                    >
+                      {t(reviewedCopy === "copied" ? "patientDetail.counselor.copied" : "patientDetail.counselor.copyWaMessage")}
+                    </button>
+                    {canCopyForWhatsApp && reviewedCopy === "failed" && (
+                      <button type="button" onClick={() => setCopyState({ key: draftKey, status: "copied" })} className="text-xs font-semibold underline">
+                        {t("patientDetail.counselor.waManualCopy")}
+                      </button>
+                    )}
+                    {canOpenWhatsApp ? (
+                      <a href={waChat} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800">
+                        {t("patientDetail.counselor.openWa")}
+                      </a>
+                    ) : (
+                      <button type="button" disabled className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white opacity-50">{t("patientDetail.counselor.openWa")}</button>
+                    )}
+                  </div>
+                </>
+              )}
+            </section>
+          )}
         </div>
 
         {/* Footer Actions */}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-t border-[var(--color-border)] bg-[var(--color-surface-1)] px-5 py-3.5">
           <button
             type="button"
-            onClick={handleCopy}
+            disabled={copyState?.status === "copying"}
+            onClick={() => void copyCounsellingText(generateCounseling({ ...data, doctorCustomNote: customNote, audioListenUrl: null }, lang).whatsappMessage)}
             className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-1.5 text-[12px] font-medium text-[var(--color-charcoal)] hover:border-[var(--color-foreground)] transition cursor-pointer"
           >
-            {copied ? (
+            {plainCopy === "copied" ? (
               <>
                 <Check size={14} className="text-emerald-600" weight="bold" />
                 <span className="text-emerald-700 font-semibold">{t("patientDetail.counselor.copied")}</span>
@@ -368,22 +458,21 @@ export function VoiceCounselorModal({
           </button>
 
           <div className="flex items-center gap-2">
-            {linkError && linkReady && (
-              <span role="alert" className="text-[11px] text-red-600">{linkError}</span>
-            )}
-            {sharingEnabled && !linkReady && <span className="text-[11px] text-[var(--color-charcoal)]">{t("patientDetail.counselor.preparing")}</span>}
-            {waLink ? (
-              <a
-                href={linkReady ? waLink : undefined}
-                aria-disabled={!linkReady}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 text-white px-4 py-2 text-[12px] font-semibold hover:bg-emerald-800 transition shadow-xs"
-              >
-                <WhatsappLogo size={16} weight="fill" />
-                <span>{t("patientDetail.counselor.sendWa")}</span>
-              </a>
-            ) : null}
+            {plainCopy === "failed" && <span role="alert" className="text-[11px] text-red-600">{t("patientDetail.counselor.copyFailed")}</span>}
+            <button
+              type="button"
+              aria-expanded={shareOpen}
+              aria-controls="counselling-share-review"
+              onClick={() => {
+                if (!shareOpen) setListenLink(null);
+                resetReview();
+                setShareOpen(!shareOpen);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 text-white px-4 py-2 text-[12px] font-semibold hover:bg-emerald-800 transition shadow-xs"
+            >
+              <WhatsappLogo size={16} weight="fill" />
+              <span>{t("patientDetail.counselor.sendWa")}</span>
+            </button>
           </div>
         </div>
       </div>

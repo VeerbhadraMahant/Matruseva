@@ -4,6 +4,7 @@ import { auth } from "./auth";
 import { landing } from "./landing";
 import { today } from "./today";
 import { patients } from "./patients";
+import { questionnaire } from "./questionnaire";
 import { patientDetail } from "./patient-detail";
 import { visits } from "./visits";
 import { reports } from "./reports";
@@ -45,6 +46,7 @@ export const AREAS = {
   landing,
   today,
   patients,
+  questionnaire,
   patientDetail,
   visits,
   reports,
@@ -67,6 +69,7 @@ export const AREA_UNTRANSLATED: Record<keyof typeof AREAS, readonly string[]> = 
   landing: landingMod.untranslated,
   today: todayMod.untranslated,
   patients: patientsMod.untranslated,
+  questionnaire: [],
   patientDetail: patientDetailMod.untranslated,
   visits: visitsMod.untranslated,
   reports: reportsMod.untranslated,

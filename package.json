@@ -3,8 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "npm run counselling:assets",
     "dev": "next dev",
-    "prebuild": "npm run ocr:assets",
+    "prebuild": "npm run ocr:assets && npm run counselling:assets",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
@@ -14,12 +15,14 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "ocr:assets": "node scripts/prepare-ocr-assets.mjs",
+    "counselling:assets": "node scripts/prepare-counselling-voice.mjs",
     "db:validate": "node scripts/validate-sql.mjs",
     "db:seed": "node scripts/seed.mjs",
     "smoke:keys": "node scripts/smoke-keys.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.1",
+    "@huggingface/transformers": "4.3.2",
     "@phosphor-icons/react": "^2.1.10",
     "@serwist/next": "^9.5.12",
     "@supabase/ssr": "^0.12.7",
@@ -29,6 +32,7 @@
     "date-fns-tz": "^3.2.0",
     "html5-qrcode": "^2.3.8",
     "next": "^16.4.5",
+    "onnxruntime-web": "1.31.0-dev.20260914-8d85527a0",
     "pdfjs-dist": "^6.3.289",
     "qrcode": "^1.5.4",
     "react": "19.2.8",
@@ -47,6 +51,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
+    "@spelling-creator/spellophone": "0.2.1",
     "@tailwindcss/postcss": "^4",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
