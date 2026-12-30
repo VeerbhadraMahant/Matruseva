@@ -44,6 +44,8 @@ export type Database = {
           clinic_id: string
           completed_at: string | null
           created_at: string
+          dates_edited_at: string | null
+          dates_edited_by: string | null
           document_id: string | null
           due_from: string
           due_to: string
@@ -58,6 +60,8 @@ export type Database = {
           clinic_id: string
           completed_at?: string | null
           created_at?: string
+          dates_edited_at?: string | null
+          dates_edited_by?: string | null
           document_id?: string | null
           due_from: string
           due_to: string
@@ -72,6 +76,8 @@ export type Database = {
           clinic_id?: string
           completed_at?: string | null
           created_at?: string
+          dates_edited_at?: string | null
+          dates_edited_by?: string | null
           document_id?: string | null
           due_from?: string
           due_to?: string
@@ -228,6 +234,18 @@ export type Database = {
         Row: { id: string; clinic_id: string; patient_id: string; hb: number | null; trimester: number | null; plan: string; source: string; reviewed_by: string; created_at: string }
         Insert: { id?: string; clinic_id: string; patient_id: string; hb: number | null; trimester: number | null; plan: string; source: string; reviewed_by: string; created_at?: string }
         Update: { plan?: string }
+        Relationships: []
+      }
+      prescriptions: {
+        Row: { id: string; clinic_id: string; patient_id: string; prescribed_by: string; prescribed_on: string; items: Json; consultation: Json; instructions: string[]; tests: string[]; notes: string | null; language: string; created_at: string; client_request_id: string | null }
+        Insert: { id?: string; clinic_id: string; patient_id: string; prescribed_by: string; prescribed_on?: string; items: Json; consultation?: Json; instructions?: string[]; tests?: string[]; notes?: string | null; language?: string; created_at?: string; client_request_id?: string | null }
+        Update: Record<string, never>
+        Relationships: []
+      }
+      clinic_medicines: {
+        Row: { id: string; clinic_id: string; name: string; name_key: string; form: string | null; dose_timing: string | null; food_timing: string | null; days: number | null; last_used_at: string; created_at: string }
+        Insert: { id?: string; clinic_id: string; name: string; form?: string | null; dose_timing?: string | null; food_timing?: string | null; days?: number | null; last_used_at?: string; created_at?: string }
+        Update: { clinic_id?: string; name?: string; form?: string | null; dose_timing?: string | null; food_timing?: string | null; days?: number | null; last_used_at?: string }
         Relationships: []
       }
       document_cleanup: {
@@ -883,6 +901,7 @@ export type Database = {
           clinic_id: string | null
           completed_at: string | null
           created_at: string | null
+          dates_edited_at: string | null
           document_id: string | null
           due_from: string | null
           due_to: string | null
@@ -1047,6 +1066,7 @@ export type Database = {
         Args: { p_document_id: string; p_patient_id: string; p_doc_type: string; p_doc_date: string | null; p_care_event_id: string | null }
         Returns: undefined
       }
+      reschedule_care_event: { Args: { p_care_event_id: string; p_due_from: string | null; p_due_to: string | null }; Returns: undefined }
       update_patient_and_schedule: { Args: { p_patient_id: string; p_expected_updated_at: string; p_changes: Json }; Returns: undefined }
       delete_document_queued: { Args: { p_document_id: string }; Returns: string }
       create_clinic_and_profile: {
